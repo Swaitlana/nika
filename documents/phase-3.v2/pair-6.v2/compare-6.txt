@@ -1,0 +1,100 @@
+PAIR 6 — FINE vs COARSE COMPARISON (Phase 3 v2)
+================================================
+
+Date: November 29, 2026
+Pair 6 = "no handshake; endpoint silent"
+  6a (overlay):  pc1's wg config points at the wrong server address (20.0.0.5)
+                 session 20261129-165718-4e65ce
+  6b (underlay): vpn_server_1's eth0 address moved from 20.0.0.2 to 20.0.0.5
+                 session 20261129-170804-737d4c
+Each half ran on its own freshly deployed lab.
+
+Files in this folder:
+  6a-baseline.txt, 6a-fault-injection.txt, tools-6a.txt, 6a-restore.txt
+  6b-baseline.txt, 6b-fault-injection.txt, tools-6b.txt, 6b-restore.txt
+Replaces: documents/phase-3/pair-6/ (v1, captured before the November 28 fixes)
+
+
+VERDICT
+-------
+FINE and COARSE show the same information in both halves of pair 6.
+Nothing that one condition shows is missing from the other.
+
+
+HOW WE COMPARED
+---------------
+Same method as compare-1.txt. Each COARSE tool's output was split into parts
+(one per machine and command) and lined up with the FINE tool call that gives
+the same thing: 53 parts per half. Each part was marked "same",
+"same except counters/timers" (numbers that change by themselves: packet and
+byte counters, handshake ages, route ages, RIP timers, curl timings), or
+"different". get_reachability is left out because it picks random destinations
+on every call.
+
+
+RESULTS
+-------
+                                            6a                      6b
+Tunnel status (wg show), 5 hosts            1 same, 4 counters      1 same, 4 counters
+Router route table, 4 routers               4 counters              4 counters
+Router running-config, 4 routers            4 same                  4 same
+show ip rip / rip status, 4 routers         8 counters              8 counters
+show interface, 4 routers                   4 same                  4 same
+Host net config, 5 hosts                    5 counters              5 counters
+netstat -tuln, 9 nodes                      9 same                  9 same
+ip -s addr, 9 nodes                         9 same                  9 same
+Web test, 4 client->server pairs            4 timings               4 timings
+Reachability                                left out                left out
+-----------------------------------------------------------------------------
+Different                                   0                       0
+
+The facts that tell 6a and 6b apart appear the same way in both conditions:
+                                     6a                  6b
+  pc1's configured server endpoint   20.0.0.5:51820      20.0.0.2:51820
+  vpn_server_1's eth0 address        20.0.0.2            20.0.0.5
+FINE shows these through get_tunnel_status (pc1) and get_host_net_config
+(vpn_server_1). COARSE shows them through check_overlay and check_endpoint.
+In both halves the two addresses disagree. Which side is wrong is the answer.
+
+
+THE FAULTS LOOKED THE SAME FROM THE TUNNEL, AS DESIGNED (WITH ONE KNOWN GAP)
+---------------------------------------------------------------------------
+Both halves gave the same core symptoms:
+  pc1 ping 172.16.1.1          -> timeout                         (6a and 6b)
+  pc1 curl web server          -> 000                             (6a and 6b)
+  vpn_server_1 ping 172.16.1.11 -> Destination Host Unreachable   (6a and 6b)
+  pc1 ping 172.16.1.21         -> timeout                         (6a and 6b)
+  server's handshake with pc1  -> 0 (never)                       (6a and 6b)
+The known gap: pc1 ping 20.0.0.2 passes in 6a and fails in 6b. And pc1's own
+wg show shows a different endpoint in the two halves. This was already known
+and is why pair 6 is reported separately.
+Both halves healed fully after restore (all pings 0% loss, curl 200, fresh
+handshake on both ends).
+
+
+TWO THINGS TO NOTE
+------------------
+1. The research doc's pair 6 note needs updating.
+   It says the pc1 -> 20.0.0.2 ping is "a symptom-layer check available in both
+   conditions". That was true while FINE had ping_pair. ping_pair was removed
+   on November 28, so no tool in either condition can now ping 20.0.0.2 from
+   pc1. get_reachability pings vpn_server_1 at its CURRENT address (20.0.0.5
+   in 6b), so it does not show the failed ping either.
+   The halves can still be told apart from tool output alone, in both
+   conditions, by the address mismatch in the table above. Also,
+   get_reachability lists every host's real address at the top of its output
+   on every call ("vpn_server_1":"20.0.0.5" in 6b), whichever destinations it
+   then picks. Both conditions call the same function, so this is equal.
+
+2. The remaining gap is equal in both conditions, so the FINE vs COARSE
+   comparison for pair 6 still holds.
+
+
+WHAT CHANGED SINCE v1
+---------------------
+  - ping_pair and systemctl_ops are no longer FINE tools, so they are no longer
+    captured.
+  - FINE inputs are locked to what COARSE covers (see backdoor-check.txt).
+  - The router tools are now captured for every router. In v1 the underlay
+    match was only checked by reading the code.
+  - Each half now starts from a fresh lab. In v1, 6a and 6b shared one lab.

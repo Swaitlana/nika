@@ -1,0 +1,98 @@
+PAIR 3 — FINE vs COARSE COMPARISON (Phase 3 v2)
+================================================
+
+Date: November 29, 2026
+Pair 3 = "handshake sent, never answered"
+  3a (overlay):  wrong peer public key for pc1 on vpn_server_1      session 20261129-163933-787113
+  3b (underlay): gateway_router drops UDP 51820 to/from 20.0.0.2    session 20261129-164932-723e1d
+Each half ran on its own freshly deployed lab.
+
+Files in this folder:
+  3a-baseline.txt, 3a-fakekey.txt, 3a-fault-injection.txt, tools-3a.txt, 3a-restore.txt
+  3b-baseline.txt, 3b-fault-injection.txt, tools-3b.txt, 3b-restore.txt
+Replaces: documents/phase-3/pair-3/ (v1, captured before the November 28 fixes)
+
+
+VERDICT
+-------
+FINE and COARSE show the same information in both halves of pair 3.
+Nothing that one condition shows is missing from the other.
+
+
+HOW WE COMPARED
+---------------
+Same method as compare-1.txt. Each COARSE tool's output was split into parts
+(one per machine and command) and lined up with the FINE tool call that gives
+the same thing: 53 parts per half. Each part was marked "same",
+"same except counters/timers" (numbers that change by themselves: packet and
+byte counters, handshake ages, route ages, RIP timers, curl timings), or
+"different". get_reachability is left out because it picks random destinations
+on every call.
+
+
+RESULTS
+-------
+                                            3a                      3b
+Tunnel status (wg show), 5 hosts            1 same, 4 counters      1 same, 4 counters
+Router route table, 4 routers               4 counters              4 counters
+Router running-config, 4 routers            4 same                  4 same
+show ip rip / rip status, 4 routers         8 counters              8 counters
+show interface, 4 routers                   4 same                  4 same
+Host net config, 5 hosts                    5 counters              5 counters
+netstat -tuln, 9 nodes                      9 same                  9 same
+ip -s addr, 9 nodes                         9 same                  9 same
+Web test, 4 client->server pairs            4 timings               4 timings
+Reachability                                left out                left out
+-----------------------------------------------------------------------------
+Different                                   0                       0
+
+The fact that tells 3a and 3b apart appears the same way in both conditions:
+  - vpn_server_1's peer list holds the FAKE key (c8Sm9per...) for 172.16.1.11
+    in 3a, and pc1's REAL key (1nsFyoZ...) in 3b. FINE (get_tunnel_status) and
+    COARSE (check_overlay) both show this.
+
+
+THE FAULTS LOOKED THE SAME FROM THE TUNNEL, AS DESIGNED
+-------------------------------------------------------
+After the wait, both halves gave the same symptoms:
+  pc1 ping 172.16.1.1     -> timeout            (3a and 3b)
+  pc1 ping 172.16.1.21    -> timeout            (3a and 3b)
+  pc1 curl web server     -> 000                (3a and 3b)
+  pc1 ping 20.0.0.2       -> 0% loss            (3a and 3b; underlay path works)
+  pc1 wg show             -> handshake age climbing, received bytes frozen,
+                             sent bytes growing  (3a and 3b)
+Both halves healed fully after restore (all pings 0% loss, curl 200, fresh
+handshake on both ends).
+
+
+TWO THINGS TO NOTE
+------------------
+1. The 3b cause itself is not visible to any tool, in either condition.
+   No FINE or COARSE tool runs iptables, so neither condition can see the two
+   DROP rules on gateway_router. An agent can only work out 3b indirectly:
+   the keys are correct, the underlay ping works, yet handshakes go unanswered.
+   This is the same in both conditions, so it does not make them unequal, but
+   it makes 3b harder than 3a. (Before the November 28 fixes, a FINE agent
+   could have run iptables through the back door; see backdoor-check.txt.)
+
+2. The vpn_server_1 -> pc1 ping behaved differently in the two halves.
+   In 3a it failed at once with "Destination Host Unreachable". In 3b it timed
+   out. This is the same difference the v1 cold-state check traced to the
+   server having learned pc1's endpoint from earlier traffic
+   (documents/phase-3/pair-3/pair-3-coldstate-check.txt). It appears here
+   because the baseline checks send pings through the tunnel before the fault
+   is injected. It shows only in the hand checks: neither tool set runs a ping
+   from the server to pc1, so it does not affect the FINE vs COARSE comparison.
+   In real agent runs the fault is injected before any tunnel traffic, and the
+   cold-state check showed both halves then give the same immediate result.
+
+
+WHAT CHANGED SINCE v1
+---------------------
+  - ping_pair and systemctl_ops are no longer FINE tools, so they are no longer
+    captured.
+  - FINE inputs are locked to what COARSE covers (see backdoor-check.txt).
+  - The router tools are now captured for every router. In v1 the underlay
+    match was only checked by reading the code.
+  - Each half now starts from a fresh lab. In v1, pairs 1 and 3 shared one lab.
+  - A new fake key was generated for 3a (3a-fakekey.txt).

@@ -1,0 +1,61 @@
+## Phase 3 v2 — Pair 6a (overlay: wrong endpoint IP in pc1's wg config) — Restore
+## Session: 20261129-165718-4e65ce
+
+## Restore command (from documents/handtests/pair-6/pair-6a-restore.txt)
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg set wg0 peer pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA= endpoint 20.0.0.2:51820"
+
+
+## pc1 wg show — endpoint corrected, fresh handshake
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 47868
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.2:51820
+  allowed ips: 172.16.1.0/24
+  latest handshake: 9 minutes, 47 seconds ago
+  transfer: 13.18 KiB received, 12.99 KiB sent
+
+## Ping and Curl tests
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 3 172.16.1.1
+PING 172.16.1.1 (172.16.1.1) 56(84) bytes of data.
+64 bytes from 172.16.1.1: icmp_seq=1 ttl=64 time=1.64 ms
+64 bytes from 172.16.1.1: icmp_seq=2 ttl=64 time=1.29 ms
+64 bytes from 172.16.1.1: icmp_seq=3 ttl=64 time=1.46 ms
+
+--- 172.16.1.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2010ms
+rtt min/avg/max/mdev = 1.294/1.461/1.635/0.139 ms
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+200
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:58795
+  allowed ips: 172.16.1.21/32
+  latest handshake: 1 second ago
+  transfer: 24.58 KiB received, 3.80 KiB sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  endpoint: 10.0.0.2:47868
+  allowed ips: 172.16.1.11/32
+  latest handshake: 4 seconds ago
+  transfer: 1.89 KiB received, 12.18 KiB sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:59336
+  allowed ips: 172.16.1.22/32
+  latest handshake: 10 minutes, 32 seconds ago
+  transfer: 564 B received, 476 B sent
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg show wg0 latest-handshakes"
+pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=	1796000862
+

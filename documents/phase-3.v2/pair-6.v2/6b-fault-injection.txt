@@ -1,0 +1,160 @@
+## Phase 3 v2 — Pair 6b (underlay: vpn_server_1's public interface IP misconfigured) — Fault Injection
+## Session: 20261129-170804-737d4c
+##
+## Fault: eth0 address moved 20.0.0.2/24 -> 20.0.0.5/24. pc1's wg config is untouched
+## and still points at 20.0.0.2:51820. Same two addresses as pair 6a, swapped sides.
+##
+## Uses the corrected procedure from documents/handtests/pair-6/pair-6b-fault-injection.txt
+## (as in documents/phase-3/pair-6/6b-fault-injection.txt): delete first, add second, then
+## explicitly re-add the default route.
+
+## Fault injection commands (corrected procedure)
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip addr del 20.0.0.2/24 dev eth0"
+
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip addr add 20.0.0.5/24 dev eth0"
+
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip route add default via 20.0.0.1 dev eth0"
+
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip addr show eth0"
+145: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP group default qlen 1000
+    link/ether ba:f2:98:4d:b5:df brd ff:ff:ff:ff:ff:ff
+    inet 20.0.0.5/24 scope global eth0
+       valid_lft forever preferred_lft forever
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip route show"
+default via 20.0.0.1 dev eth0 
+20.0.0.0/24 dev eth0 proto kernel scope link src 20.0.0.5 
+172.16.1.0/24 dev wg0 proto kernel scope link src 172.16.1.1
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "wg set wg0 peer 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4= remove"
+
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "wg set wg0 peer 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4= allowed-ips 172.16.1.11/32"
+
+
+## Verify injection
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:46930
+  allowed ips: 172.16.1.21/32
+  latest handshake: 5 minutes, 13 seconds ago
+  transfer: 12.77 KiB received, 2.37 KiB sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:48193
+  allowed ips: 172.16.1.22/32
+  latest handshake: 5 minutes, 13 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  allowed ips: 172.16.1.11/32
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "wg show wg0 latest-handshakes"
+WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=	1796000880
+eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=	1796000880
+1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=	0
+
+## Core tests
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 ping -c 3 172.16.1.1
+[TIMEOUT] Command 'ping -c 3 172.16.1.1' on 'pc1' exceeded 10.0s.
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+000
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 ping -c 3 172.16.1.11
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+From 172.16.1.1 icmp_seq=1 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=2 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=3 Destination Host Unreachable
+
+--- 172.16.1.11 ping statistics ---
+3 packets transmitted, 0 received, +3 errors, 100% packet loss, time 2074ms
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 ping -c 3 20.0.0.2
+PING 20.0.0.2 (20.0.0.2) 56(84) bytes of data.
+From 192.168.0.6 icmp_seq=1 Destination Host Unreachable
+From 192.168.0.6 icmp_seq=2 Destination Host Unreachable
+From 192.168.0.6 icmp_seq=3 Destination Host Unreachable
+
+--- 20.0.0.2 ping statistics ---
+3 packets transmitted, 0 received, +3 errors, 100% packet loss, time 2039ms
+pipe 3
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 ping -c 3 172.16.1.21
+[TIMEOUT] Command 'ping -c 3 172.16.1.21' on 'pc1' exceeded 10.0s.
+
+## Fault injection specific tests
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 ping -c 3 20.0.0.5
+PING 20.0.0.5 (20.0.0.5) 56(84) bytes of data.
+64 bytes from 20.0.0.5: icmp_seq=1 ttl=61 time=0.486 ms
+64 bytes from 20.0.0.5: icmp_seq=2 ttl=61 time=1.14 ms
+64 bytes from 20.0.0.5: icmp_seq=3 ttl=61 time=1.24 ms
+
+--- 20.0.0.5 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2019ms
+rtt min/avg/max/mdev = 0.486/0.955/1.237/0.334 ms
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 traceroute -n -q 1 -w 1 20.0.0.5
+traceroute to 20.0.0.5 (20.0.0.5), 30 hops max, 60 byte packets
+ 1  10.0.0.1  0.307 ms
+ 2  192.168.0.3  0.595 ms
+ 3  192.168.0.6  1.048 ms
+ 4  20.0.0.5  1.311 ms
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c external_router_1 "ip neigh show"
+20.0.0.5 dev br0 lladdr ba:f2:98:4d:b5:df DELAY 
+20.0.0.2 dev br0 INCOMPLETE 
+192.168.0.7 dev eth0 lladdr 2e:a5:7b:c3:e3:09 REACHABLE
+
+## Waited ~2 minutes for fault fingerprint to set
+
+## Handshake signature runs
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 "wg show wg0 latest-handshakes"
+pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=	1796000924
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "wg show wg0 latest-handshakes"
+WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=	1796000880
+eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=	1796000880
+1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=	0
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 33331
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.2:51820
+  allowed ips: 172.16.1.0/24
+  latest handshake: 7 minutes, 23 seconds ago
+  transfer: 13.18 KiB received, 6.54 KiB sent
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:46930
+  allowed ips: 172.16.1.21/32
+  latest handshake: 8 minutes, 8 seconds ago
+  transfer: 12.77 KiB received, 2.37 KiB sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:48193
+  allowed ips: 172.16.1.22/32
+  latest handshake: 8 minutes, 8 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  allowed ips: 172.16.1.11/32
+

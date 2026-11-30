@@ -1,0 +1,68 @@
+BASELINE — FINE vs COARSE COMPARISON (Phase 3 v2)
+==================================================
+
+Date: November 29, 2026
+Healthy lab, no fault injected.   session 20261129-161732-37a1f7
+The lab was freshly deployed and the capture was taken as soon as RIP had
+converged (20.0.0.0/24 present in gateway_router's route table). Nothing else
+was run on the lab before the capture.
+
+Files in this folder:
+  tools-baseline.txt
+Replaces: documents/phase-3/sample_tools-baseline.txt (v1, captured before the
+November 28 fixes)
+Checked with: documents/phase-3.v2/compare_capture.py
+
+
+VERDICT
+-------
+FINE and COARSE show the same information on a healthy lab.
+The only difference is pc1's tunnel handshake, and it is caused by the order
+the tools were called in, not by the tools themselves (explained below).
+
+
+HOW WE COMPARED
+---------------
+Same method as the pair files (see compare-1.txt). Each COARSE tool's output was
+split into parts (one per machine and command) and lined up with the FINE tool
+call that gives the same thing: 53 parts. Each part was marked "same",
+"same except counters/timers" (numbers that change by themselves: packet and
+byte counters, handshake ages, route ages, RIP timers, curl timings), or
+"different". get_reachability is left out because it picks random destinations
+on every call.
+
+
+RESULTS
+-------
+Tunnel status (wg show), 5 hosts            1 same, 2 counters, 2 different
+Router route table, 4 routers               4 counters
+Router running-config, 4 routers            4 same
+show ip rip / rip status, 4 routers         8 counters
+show interface, 4 routers                   4 same
+Host net config, 5 hosts                    5 counters
+netstat -tuln, 9 nodes                      9 same
+ip -s addr, 9 nodes                         9 same
+Web test, 4 client->server pairs            4 timings
+Reachability                                left out
+-----------------------------------------------------------------------------
+Different                                   2 (both pc1's handshake, see below)
+
+
+THE 2 DIFFERENCES: CALL ORDER, NOT THE TOOLS
+--------------------------------------------
+  - pc1's tunnel status: COARSE shows no handshake yet. FINE shows one.
+  - vpn_server_1's tunnel status: COARSE lists pc1's peer with no handshake.
+    FINE shows pc1's peer with a fresh handshake and its endpoint.
+
+Why: the lab was brand new, so pc1's tunnel had not connected yet. The capture
+runs COARSE first. COARSE's check_overlay saw "no handshake". Then COARSE's web
+test sent traffic through the tunnel, and that traffic made pc1 connect. When
+FINE ran a few seconds later, the handshake was there.
+
+So some "read" tools (curl, ping) change the network a little. This is the same
+effect seen in the v1 baseline. It does not affect the fault captures, because
+in every fault the tunnel cannot connect, so there is no handshake to start.
+The pair captures all show 0 differences.
+
+It is listed under "Known quirks" in CLAUDE.md. The research doc says it should
+also be noted under Limitations; its Limitations list does not include it yet.

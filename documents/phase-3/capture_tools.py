@@ -53,6 +53,7 @@ os.environ["NIKA_SESSION_ID"] = SESSION_ID
 from nika.service.kathara import KatharaAPIALL as KatharaAPI  # noqa: E402
 from nika.service.mcp_server import kathara_base_mcp_server as fine  # noqa: E402
 from nika.service.mcp_server import kathara_coarse_mcp_server as coarse  # noqa: E402
+from nika.service.mcp_server import kathara_frr_mcp_server as frr  # noqa: E402
 
 out_lines: list[str] = []
 
@@ -125,6 +126,26 @@ def main() -> None:
 
     for host in wg_hosts:
         call(f"FINE: get_tunnel_status(host_name={host!r})", fine.get_tunnel_status, host_name=host)
+
+    # FRR underlay surface. Must cover exactly what COARSE's check_underlay()
+    # bundles per router (coarse._RIP_EXEC_CMDS is reused directly below, so
+    # this list can't silently drift from the COARSE whitelist); the
+    # frr_exec() tool itself separately enforces kathara_frr_mcp_server's own
+    # _FRR_EXEC_WHITELIST, which must equal coarse._RIP_EXEC_CMDS by hand.
+    for router in routers:
+        call(f"FINE: frr_show_ip_route(router_name={router!r})", frr.frr_show_ip_route, router_name=router)
+        call(
+            f"FINE: frr_show_running_config(router_name={router!r})",
+            frr.frr_show_running_config,
+            router_name=router,
+        )
+        for cmd in coarse._RIP_EXEC_CMDS:
+            call(
+                f"FINE: frr_exec(router_name={router!r}, command={cmd!r})",
+                frr.frr_exec,
+                router_name=router,
+                command=cmd,
+            )
 
     for host in endpoint_hosts:
         call(f"FINE: get_host_net_config(host_name={host!r})", fine.get_host_net_config, host_name=host)

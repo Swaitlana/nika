@@ -40,9 +40,16 @@ def main():
           "" if not leaked else f"(LEAKED: {leaked})")
 
     print("get_tunnel_status in FINE base:", "get_tunnel_status" in base_tools)
-    endpoints = {"get_reachability", "ping_pair", "curl_web_test", "get_host_net_config"}
-    print("endpoint checks in FINE base:", endpoints.issubset(base_tools),
-          "" if endpoints.issubset(base_tools) else f"(missing {endpoints - set(base_tools)})")
+    # Phase 3 v2: ping_pair and systemctl_ops removed from FINE.
+    expected_fine = {
+        "get_reachability", "get_tunnel_status", "get_host_net_config", "netstat",
+        "ip_addr_statistics", "curl_web_test",
+        "frr_show_ip_route", "frr_show_running_config", "frr_exec",
+    }
+    fine_tools = set(base_tools) | set(frr_tools)
+    print("FINE == 9 expected tools:", fine_tools == expected_fine,
+          "" if fine_tools == expected_fine
+          else f"(extra {fine_tools - expected_fine}, missing {expected_fine - fine_tools})")
 
 
 if __name__ == "__main__":

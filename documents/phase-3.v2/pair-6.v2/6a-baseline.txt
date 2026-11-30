@@ -1,0 +1,101 @@
+## Phase 3 v2 — Pair 6a (overlay: wrong endpoint IP in pc1's wg config) — Baseline
+## Session: 20261129-165718-4e65ce (fresh lab, deployed for this half only)
+## Same checks as documents/phase-3/pair-6/6a-baseline.txt
+
+## Handshake epochs before fault
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg show wg0 latest-handshakes"
+pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=	0
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "wg show wg0 latest-handshakes"
+1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=	0
+WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=	1796000234
+eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=	1796000234
+
+## wg show on pc1 and vpn_server_1 — pc1 endpoint 20.0.0.2:51820
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 47868
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.2:51820
+  allowed ips: 172.16.1.0/24
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:58795
+  allowed ips: 172.16.1.21/32
+  latest handshake: 38 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:59336
+  allowed ips: 172.16.1.22/32
+  latest handshake: 38 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  allowed ips: 172.16.1.11/32
+
+## vpn_server_1 public interface address and routes
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "ip -4 -o addr show dev eth0"
+127: eth0    inet 20.0.0.2/24 scope global eth0\       valid_lft forever preferred_lft forever
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "ip route show"
+default via 20.0.0.1 dev eth0 
+20.0.0.0/24 dev eth0 proto kernel scope link src 20.0.0.2 
+172.16.1.0/24 dev wg0 proto kernel scope link src 172.16.1.1
+
+## Core 5 tests
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 3 172.16.1.1
+PING 172.16.1.1 (172.16.1.1) 56(84) bytes of data.
+64 bytes from 172.16.1.1: icmp_seq=1 ttl=64 time=1.73 ms
+64 bytes from 172.16.1.1: icmp_seq=2 ttl=64 time=0.912 ms
+64 bytes from 172.16.1.1: icmp_seq=3 ttl=64 time=1.35 ms
+
+--- 172.16.1.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2041ms
+rtt min/avg/max/mdev = 0.912/1.330/1.726/0.332 ms
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+200
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 ping -c 4 172.16.1.11
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+64 bytes from 172.16.1.11: icmp_seq=1 ttl=64 time=0.726 ms
+64 bytes from 172.16.1.11: icmp_seq=2 ttl=64 time=1.32 ms
+64 bytes from 172.16.1.11: icmp_seq=3 ttl=64 time=1.37 ms
+64 bytes from 172.16.1.11: icmp_seq=4 ttl=64 time=1.27 ms
+
+--- 172.16.1.11 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3061ms
+rtt min/avg/max/mdev = 0.726/1.171/1.371/0.259 ms
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 4 20.0.0.2
+PING 20.0.0.2 (20.0.0.2) 56(84) bytes of data.
+64 bytes from 20.0.0.2: icmp_seq=1 ttl=61 time=0.578 ms
+64 bytes from 20.0.0.2: icmp_seq=2 ttl=61 time=1.24 ms
+64 bytes from 20.0.0.2: icmp_seq=3 ttl=61 time=1.22 ms
+64 bytes from 20.0.0.2: icmp_seq=4 ttl=61 time=1.30 ms
+
+--- 20.0.0.2 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3025ms
+rtt min/avg/max/mdev = 0.578/1.085/1.301/0.294 ms
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 4 172.16.1.21
+PING 172.16.1.21 (172.16.1.21) 56(84) bytes of data.
+64 bytes from 172.16.1.21: icmp_seq=1 ttl=63 time=1.04 ms
+64 bytes from 172.16.1.21: icmp_seq=2 ttl=63 time=2.07 ms
+64 bytes from 172.16.1.21: icmp_seq=3 ttl=63 time=1.97 ms
+64 bytes from 172.16.1.21: icmp_seq=4 ttl=63 time=1.96 ms
+
+--- 172.16.1.21 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3018ms
+rtt min/avg/max/mdev = 1.036/1.759/2.067/0.419 ms
+

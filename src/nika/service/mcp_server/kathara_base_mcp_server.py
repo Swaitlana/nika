@@ -2,10 +2,30 @@ from mcp.server.fastmcp import FastMCP
 
 from nika.service.kathara import KatharaAPIALL as KatharaAPI
 from nika.service.mcp_server.mcp_session_context import get_lab_name
+from nika.service.mcp_server.node_roles import discover_nodes
 from nika.utils.errors import safe_tool
 
 # Initialize FastMCP server
 mcp = FastMCP(name="kathara_base_mcp_server", host="127.0.0.1", port=8000, log_level="INFO")
+
+# Web service port for curl_web_test; must match the COARSE check_endpoint
+# web test (kathara_coarse_mcp_server._WEB_PORT).
+_WEB_PORT = 80
+
+# Number of curls per curl_web_test call; must match the COARSE check_endpoint
+# web test, which calls curl_web_test(..., times=3).
+_CURL_TIMES = 3
+
+
+def _endpoint_hosts(kathara_api) -> list[str]:
+    """VPN server, clients and web servers: the hosts COARSE runs per-host
+    overlay (wg show) and net-config checks on."""
+    _, vpn_hosts, client_hosts, web_hosts = discover_nodes(kathara_api)
+    return vpn_hosts + client_hosts + web_hosts
+
+
+def _rejected(tool: str, field: str, allowed: list[str], received: str) -> str:
+    return f"[REJECTED] {tool} {field} is restricted to: {', '.join(allowed)}. Received: {received!r}."
 
 
 @safe_tool
@@ -23,7 +43,7 @@ async def get_reachability() -> str:
 
 
 @safe_tool
-@mcp.tool()
+##@mcp.tool() Disabled for this study (no COARSE equivalent; free-text args/host_b reach bash)
 def ping_pair(host_a: str, host_b: str, count: int = 4, args: str = "") -> str:
     """Ping from one host to another in the lab.
 
@@ -41,7 +61,7 @@ def ping_pair(host_a: str, host_b: str, count: int = 4, args: str = "") -> str:
 
 
 @safe_tool
-@mcp.tool()
+##@mcp.tool() Disabled for this study (FINE-only false clue: WireGuard is not run under systemd)
 def systemctl_ops(host_name: str, service_name: str, operation: str) -> str:
     """Perform systemctl operations (start, stop, restart, status) on a host.
 
@@ -61,15 +81,20 @@ def systemctl_ops(host_name: str, service_name: str, operation: str) -> str:
 @safe_tool
 @mcp.tool()
 def get_host_net_config(host_name: str) -> dict:
-    """Get the network configuration of a host, including ifconfig, ip addr, and ip route.
+    """Get the network configuration of an end host, including ifconfig, ip addr, and ip route.
+
+    Only end hosts (VPN server, clients, web servers) are accepted; routers are rejected.
 
     Args:
-        host_name (str): The name of the host.
+        host_name (str): The name of the end host.
 
     Returns:
-        dict: The network configuration of the host.
+        dict: The network configuration of the host, or a rejection message.
     """
     kathara_api = KatharaAPI(lab_name=get_lab_name())
+    allowed = _endpoint_hosts(kathara_api)
+    if host_name not in allowed:
+        return _rejected("get_host_net_config", "host_name", allowed, host_name)
     config = kathara_api.get_host_net_config(host_name=host_name)
     return config
 
@@ -93,18 +118,17 @@ def get_tc_statistics(host_name: str, intf_name: str) -> str:
 
 @safe_tool
 @mcp.tool()
-def netstat(host_name: str, args: str = "-tuln") -> str:
-    """Run netstat command on a host with given arguments.
+def netstat(host_name: str) -> str:
+    """List listening TCP/UDP sockets on a host (`netstat -tuln`).
 
     Args:
         host_name (str): Name of the host.
-        args (str, optional): Arguments for the netstat command. Defaults to "-tuln".
 
     Returns:
-        str: The output of the netstat command.
+        str: The output of `netstat -tuln`.
     """
     kathara_api = KatharaAPI(lab_name=get_lab_name())
-    result = kathara_api.netstat(host_name=host_name, args=args)
+    result = kathara_api.netstat(host_name=host_name, args="-tuln")
     return result
 
 
@@ -144,19 +168,36 @@ def ethtool(host_name: str, interface: str, args: str) -> str:
 
 @safe_tool
 @mcp.tool()
-def curl_web_test(host_name: str, url: str, times: int = 5) -> str:
-    """Perform curl test to a Web URL for several times and return timing statistics.
+def curl_web_test(host_name: str, url: str) -> str:
+    """Curl a web service from a client host 3 times and return timing statistics.
+
+    host_name must be a client host, and url must be http://<web server wg0 IP>:80
+    for one of the web servers. Anything else is rejected.
 
     Args:
-        host_name (str): Name of the host.
-        url (str): URL to curl.
-        times (int, optional): Number of times to perform the curl test. Defaults to 5.
+        host_name (str): Name of the client host.
+        url (str): URL of a web service, e.g. http://<web server wg0 IP>:80.
 
     Returns:
         str: The timing statistics of the curl command, including name lookup time, connect time, TTFB, and total time.
     """
     kathara_api = KatharaAPI(lab_name=get_lab_name())
-    result = kathara_api.curl_web_test(host_name=host_name, url=url, times=times)
+    _, _, client_hosts, web_hosts = discover_nodes(kathara_api)
+    if host_name not in client_hosts:
+        return _rejected("curl_web_test", "host_name", client_hosts, host_name)
+    allowed_urls = []
+    for web in web_hosts:
+        # Same URL construction as COARSE check_endpoint, which skips a web
+        # server whose wg0 IP cannot be resolved.
+        try:
+            web_ip = kathara_api.get_host_ip(web, iface="wg0")
+        except Exception:  # noqa: BLE001
+            continue
+        if web_ip:
+            allowed_urls.append(f"http://{web_ip}:{_WEB_PORT}")
+    if url not in allowed_urls:
+        return _rejected("curl_web_test", "url", allowed_urls, url)
+    result = kathara_api.curl_web_test(host_name=host_name, url=url, times=_CURL_TIMES)
     return result
 
 
@@ -199,14 +240,18 @@ def get_tunnel_status(host_name: str) -> str:
 
     Runs 'wg show' on the specified host and returns the output,
     including peer public keys, handshake recency, and transfer counters.
+    Only end hosts (VPN server, clients, web servers) are accepted; routers are rejected.
 
     Args:
         host_name (str): The name of the host (e.g. 'vpn_server_1', 'pc1').
 
     Returns:
-        str: The output of 'wg show' on the host.
+        str: The output of 'wg show' on the host, or a rejection message.
     """
     kathara_api = KatharaAPI(lab_name=get_lab_name())
+    allowed = _endpoint_hosts(kathara_api)
+    if host_name not in allowed:
+        return _rejected("get_tunnel_status", "host_name", allowed, host_name)
     result = kathara_api.exec_cmd(host_name=host_name, command="wg show")
     return result
 

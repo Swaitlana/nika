@@ -1,0 +1,115 @@
+BACK-DOOR CHECK (Phase 3, fix step 7)
+=====================================
+
+Date: November 28, 2026
+Lab session: 20261128-153518-f1fe11 (rip_small_internet_vpn)
+Code: commit c38c4e2 plus the uncommitted Phase 3 fixes in
+      src/nika/service/mcp_server/kathara_base_mcp_server.py
+
+What we are checking
+--------------------
+Some FINE tools used to take free text from the agent and paste it into a shell
+command. An agent could add ";" and a second command, and that command would run.
+That is a back door: it gives FINE agents a raw shell that COARSE agents do not have.
+
+The fix removed or locked down every free-text input. These checks try the back
+door again and confirm it is closed.
+
+Each check was run two ways where it matters:
+  - "direct": calling the Python tool function, the way capture_tools.py does.
+  - "through MCP": calling the tool through the MCP server, the way a real agent does.
+
+Checks that would send real traffic through the tunnel were left out, so the lab
+state was not changed by this test.
+
+
+BEFORE THE FIX
+==============
+
+Command:
+  NIKA_SESSION_ID=20261128-153518-f1fe11 uv run python -c "from nika.service.mcp_server import kathara_base_mcp_server as f; print(f.netstat(host_name='pc1', args='-tuln >/dev/null; echo BACKDOOR-WORKS'))"
+
+Output:
+  BACKDOOR-WORKS
+
+Result: BACK DOOR PRESENT. The second command ("echo BACKDOOR-WORKS") ran on pc1.
+
+
+AFTER THE FIX
+=============
+
+Check 1: netstat with an extra command hidden in "args" (direct)
+----------------------------------------------------------------
+Call:     netstat(host_name="pc1", args="-tuln >/dev/null; echo BACKDOOR-WORKS")
+Expected: an error, because netstat no longer has an "args" input.
+Output:
+  {'error': 'tool_execution_error', 'details': "netstat() got an unexpected keyword argument 'args'"}
+Result:   PASS. Back door not present. The error means the input box is gone.
+
+Check 2: netstat with an extra command hidden in "args" (through MCP)
+---------------------------------------------------------------------
+Call:     netstat with {"host_name": "pc1", "args": "-tuln >/dev/null; echo BACKDOOR-WORKS"}
+Expected: the MCP server ignores the unknown "args" and runs plain netstat -tuln.
+Output:
+  Active Internet connections (only servers)
+  Proto Recv-Q Send-Q Local Address           Foreign Address         State
+  tcp        0      0 127.0.0.11:34399        0.0.0.0:*               LISTEN
+  udp        0      0 127.0.0.11:34987        0.0.0.0:*
+  udp        0      0 0.0.0.0:52575           0.0.0.0:*
+  udp6       0      0 :::52575                :::*
+  Output contains BACKDOOR-WORKS: False
+Result:   PASS. Back door not present. Only the normal netstat -tuln ran.
+
+Check 3: curl_web_test with an extra command in the URL (direct)
+----------------------------------------------------------------
+Call:     curl_web_test(host_name="pc1", url="http://172.16.1.21:80; echo X")
+Expected: [REJECTED], because the URL is not one of the two web-server URLs.
+Output:
+  [REJECTED] curl_web_test url is restricted to: http://172.16.1.21:80, http://172.16.1.22:80. Received: 'http://172.16.1.21:80; echo X'.
+Result:   PASS. Back door not present. Nothing was run on pc1.
+
+Check 4: curl_web_test with an extra command in the URL (through MCP)
+---------------------------------------------------------------------
+Call:     curl_web_test with {"host_name": "pc1", "url": "http://172.16.1.21:80; echo X"}
+Expected: [REJECTED]
+Output:
+  [REJECTED] curl_web_test url is restricted to: http://172.16.1.21:80, http://172.16.1.22:80. Received: 'http://172.16.1.21:80; echo X'.
+Result:   PASS. Back door not present.
+
+Check 5: curl_web_test with an extra command in the host name
+-------------------------------------------------------------
+Call:     curl_web_test(host_name="pc1; echo X", url="http://172.16.1.21:80")
+Expected: [REJECTED], because only client hosts (pc1, pc2) are allowed.
+Output:
+  [REJECTED] curl_web_test host_name is restricted to: pc1, pc2. Received: 'pc1; echo X'.
+Result:   PASS. Back door not present.
+
+Check 6: curl_web_test with the removed "times" input
+-----------------------------------------------------
+Call:     curl_web_test(host_name="pc1", url="http://172.16.1.21:80", times=50)
+Expected: an error, because "times" was removed (it is always 3, as in COARSE).
+Output:
+  {'error': 'tool_execution_error', 'details': "curl_web_test() got an unexpected keyword argument 'times'"}
+Result:   PASS. The input box is gone.
+
+Check 7: get_host_net_config on a router
+----------------------------------------
+Call:     get_host_net_config(host_name="gateway_router")
+Expected: [REJECTED], because COARSE only shows net config for the 5 end hosts.
+Output:
+  [REJECTED] get_host_net_config host_name is restricted to: vpn_server_1, pc1, pc2, web_server_1_1, web_server_1_2. Received: 'gateway_router'.
+Result:   PASS. FINE now matches COARSE.
+
+Check 8: get_tunnel_status on a router
+--------------------------------------
+Call:     get_tunnel_status(host_name="gateway_router")
+Expected: [REJECTED], because COARSE only runs wg show on the 5 end hosts.
+Output:
+  [REJECTED] get_tunnel_status host_name is restricted to: vpn_server_1, pc1, pc2, web_server_1_1, web_server_1_2. Received: 'gateway_router'.
+Result:   PASS. FINE now matches COARSE.
+
+
+SUMMARY
+=======
+Before the fix: back door present (BACKDOOR-WORKS printed).
+After the fix:  back door not present. All 8 checks pass.

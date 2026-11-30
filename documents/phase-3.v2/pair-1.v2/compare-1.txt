@@ -1,0 +1,85 @@
+PAIR 1 — FINE vs COARSE COMPARISON (Phase 3 v2)
+================================================
+
+Date: November 29, 2026
+Pair 1 = "tunnel dead, no handshake"
+  1a (overlay):  pc1's peer removed from vpn_server_1      session 20261129-161933-1d7150
+  1b (underlay): RIP stops advertising 20.0.0.0/24         session 20261129-162755-823ed0
+Each half ran on its own freshly deployed lab.
+
+Files in this folder:
+  1a-baseline.txt, 1a-fault-injection.txt, tools-1a.txt, 1a-restore.txt
+  1b-baseline.txt, 1b-fault-injection.txt, tools-1b.txt, 1b-restore.txt
+Replaces: documents/phase-3/pair-1/ (v1, captured before the November 28 fixes)
+
+
+VERDICT
+-------
+FINE and COARSE show the same information in both halves of pair 1.
+Nothing that one condition shows is missing from the other.
+
+
+HOW WE COMPARED
+---------------
+Each capture file holds the output of the 3 COARSE tools and of every FINE tool,
+taken a few seconds apart on the same lab. We split each COARSE tool's output
+into its parts (one part per machine and command) and lined each part up with
+the FINE tool call that gives the same thing. 53 parts were lined up per half.
+
+For each part we asked: is the text the same?
+  - "Same":                           character-for-character identical.
+  - "Same except counters/timers":    identical once we ignore numbers that
+                                      change by themselves every second
+                                      (packet and byte counters, handshake ages,
+                                      route ages, RIP timers, curl timings).
+  - "Different":                      anything else.
+
+get_reachability is left out. It picks two destinations at random on every
+call, so it never gives the same text twice, even in the same condition. Both
+conditions call the same function, so access is equal.
+
+
+RESULTS
+-------
+                                            1a                      1b
+Tunnel status (wg show), 5 hosts            1 same, 4 counters      1 same, 4 counters
+Router route table, 4 routers               4 counters              4 counters
+Router running-config, 4 routers            4 same                  4 same
+show ip rip / rip status, 4 routers         8 counters              8 counters
+show interface, 4 routers                   4 same                  4 same
+Host net config, 5 hosts                    5 counters              5 counters
+netstat -tuln, 9 nodes                      9 same                  9 same
+ip -s addr, 9 nodes                         9 same                  9 same
+Web test, 4 client->server pairs            4 timings               4 timings
+Reachability                                left out                left out
+-----------------------------------------------------------------------------
+Different                                   0                       0
+
+The facts that tell 1a and 1b apart appear the same way in both conditions:
+  - pc1's peer on vpn_server_1:  missing in 1a, present in 1b (FINE and COARSE)
+  - "network 20.0.0.0/24" in external_router_1's RIP config:
+                                 present in 1a, missing in 1b (FINE and COARSE)
+  - 20.0.0.0/24 route on gateway_router:
+                                 present in 1a, missing in 1b (FINE and COARSE)
+
+
+THE FAULTS LOOKED THE SAME FROM THE TUNNEL, AS DESIGNED
+-------------------------------------------------------
+After the wait, both halves gave the same symptoms from pc1:
+  ping 172.16.1.1   -> timeout        (1a and 1b)
+  ping 172.16.1.21  -> timeout        (1a and 1b)
+  curl web server   -> 000            (1a and 1b)
+Both halves healed fully after restore (all pings 0% loss, curl 200, fresh
+handshake).
+
+
+WHAT CHANGED SINCE v1
+---------------------
+  - ping_pair and systemctl_ops are no longer FINE tools, so they are no longer
+    captured. In v1, systemctl_ops reported WireGuard "inactive (dead)" on every
+    host, which only FINE agents could see.
+  - FINE inputs are locked to what COARSE covers (see backdoor-check.txt).
+  - The router tools (frr_show_ip_route, frr_show_running_config, frr_exec with
+    its 3 allowed commands) are now captured for every router. In v1 the
+    underlay match was only checked by reading the code.
+  - Each half now starts from a fresh lab. In v1, pairs 1 and 3 shared one lab.

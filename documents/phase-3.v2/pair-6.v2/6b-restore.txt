@@ -1,0 +1,122 @@
+## Phase 3 v2 — Pair 6b (underlay: vpn_server_1's public interface IP misconfigured) — Restore
+## Session: 20261129-170804-737d4c
+
+## Restore commands (from documents/handtests/pair-6/pair-6b-restore.txt — same
+## delete-then-add-then-explicit-route order used successfully for injection)
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip addr del 20.0.0.5/24 dev eth0"
+
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip addr add 20.0.0.2/24 dev eth0"
+
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip route add default via 20.0.0.1 dev eth0"
+
+
+## Verify restore
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip addr show eth0"
+145: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP group default qlen 1000
+    link/ether ba:f2:98:4d:b5:df brd ff:ff:ff:ff:ff:ff
+    inet 20.0.0.2/24 scope global eth0
+       valid_lft forever preferred_lft forever
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "ip route show"
+default via 20.0.0.1 dev eth0 
+20.0.0.0/24 dev eth0 proto kernel scope link src 20.0.0.2 
+172.16.1.0/24 dev wg0 proto kernel scope link src 172.16.1.1
+
+## Ping and Curl tests
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 ping -c 3 172.16.1.1
+PING 172.16.1.1 (172.16.1.1) 56(84) bytes of data.
+64 bytes from 172.16.1.1: icmp_seq=1 ttl=64 time=2.03 ms
+64 bytes from 172.16.1.1: icmp_seq=2 ttl=64 time=1.46 ms
+64 bytes from 172.16.1.1: icmp_seq=3 ttl=64 time=1.26 ms
+
+--- 172.16.1.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2009ms
+rtt min/avg/max/mdev = 1.263/1.585/2.030/0.324 ms
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+200
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 ping -c 3 172.16.1.11
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+64 bytes from 172.16.1.11: icmp_seq=1 ttl=64 time=0.799 ms
+64 bytes from 172.16.1.11: icmp_seq=2 ttl=64 time=1.27 ms
+64 bytes from 172.16.1.11: icmp_seq=3 ttl=64 time=1.34 ms
+
+--- 172.16.1.11 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2012ms
+rtt min/avg/max/mdev = 0.799/1.135/1.339/0.239 ms
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 ping -c 3 20.0.0.2
+PING 20.0.0.2 (20.0.0.2) 56(84) bytes of data.
+64 bytes from 20.0.0.2: icmp_seq=1 ttl=61 time=0.650 ms
+64 bytes from 20.0.0.2: icmp_seq=2 ttl=61 time=1.20 ms
+64 bytes from 20.0.0.2: icmp_seq=3 ttl=61 time=1.03 ms
+
+--- 20.0.0.2 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2040ms
+rtt min/avg/max/mdev = 0.650/0.959/1.204/0.230 ms
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 ping -c 3 172.16.1.21
+PING 172.16.1.21 (172.16.1.21) 56(84) bytes of data.
+64 bytes from 172.16.1.21: icmp_seq=1 ttl=63 time=0.950 ms
+64 bytes from 172.16.1.21: icmp_seq=2 ttl=63 time=2.01 ms
+64 bytes from 172.16.1.21: icmp_seq=3 ttl=63 time=1.89 ms
+
+--- 172.16.1.21 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2028ms
+rtt min/avg/max/mdev = 0.950/1.617/2.009/0.474 ms
+
+## Handshakes and tunnels
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 33331
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.2:51820
+  allowed ips: 172.16.1.0/24
+  latest handshake: 13 seconds ago
+  transfer: 26.12 KiB received, 14.10 KiB sent
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c pc1 "wg show wg0 latest-handshakes"
+pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=	1796001701
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:46930
+  allowed ips: 172.16.1.21/32
+  latest handshake: 12 seconds ago
+  transfer: 24.95 KiB received, 4.27 KiB sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  endpoint: 10.0.0.2:33331
+  allowed ips: 172.16.1.11/32
+  latest handshake: 15 seconds ago
+  transfer: 2.64 KiB received, 12.93 KiB sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:48193
+  allowed ips: 172.16.1.22/32
+  latest handshake: 13 minutes, 56 seconds ago
+  transfer: 564 B received, 476 B sent
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c vpn_server_1 "wg show wg0 latest-handshakes"
+WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=	1796001704
+eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=	1796000880
+1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=	1796001701
+
+(nika) uv run nika exec --session-id 20261129-170804-737d4c external_router_1 "ip neigh show"
+20.0.0.5 dev br0 lladdr ba:f2:98:4d:b5:df STALE 
+20.0.0.2 dev br0 lladdr ba:f2:98:4d:b5:df REACHABLE 
+192.168.0.7 dev eth0 lladdr 2e:a5:7b:c3:e3:09 REACHABLE 
+20.0.0.4 dev br0 lladdr 1e:dd:64:36:37:5b STALE 
+20.0.0.3 dev br0 lladdr 46:14:70:88:bc:ef STALE
+

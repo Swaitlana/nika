@@ -1,0 +1,179 @@
+## Phase 3 v2 — Pair 6a (overlay: wrong endpoint IP in pc1's wg config) — Fault Injection
+## Session: 20261129-165718-4e65ce
+
+## Fault injection commands (from documents/handtests/pair-6/pair-6a-fault-injection.txt)
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg set wg0 peer pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA= endpoint 20.0.0.5:51820"
+
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "wg set wg0 peer 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4= remove"
+
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "wg set wg0 peer 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4= allowed-ips 172.16.1.11/32"
+
+
+## Verifying fault injection
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 47868
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.5:51820
+  allowed ips: 172.16.1.0/24
+  latest handshake: 1 minute, 11 seconds ago
+  transfer: 13.18 KiB received, 2.83 KiB sent
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:58795
+  allowed ips: 172.16.1.21/32
+  latest handshake: 1 minute, 52 seconds ago
+  transfer: 12.77 KiB received, 2.28 KiB sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:59336
+  allowed ips: 172.16.1.22/32
+  latest handshake: 1 minute, 52 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  allowed ips: 172.16.1.11/32
+
+## Core 5 tests
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 3 172.16.1.1
+[TIMEOUT] Command 'ping -c 3 172.16.1.1' on 'pc1' exceeded 10.0s.
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+000
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 ping -c 4 172.16.1.11
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+From 172.16.1.1 icmp_seq=1 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=2 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=3 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=4 Destination Host Unreachable
+
+--- 172.16.1.11 ping statistics ---
+4 packets transmitted, 0 received, +4 errors, 100% packet loss, time 3103ms
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 4 20.0.0.2
+PING 20.0.0.2 (20.0.0.2) 56(84) bytes of data.
+64 bytes from 20.0.0.2: icmp_seq=1 ttl=61 time=0.562 ms
+64 bytes from 20.0.0.2: icmp_seq=2 ttl=61 time=1.00 ms
+64 bytes from 20.0.0.2: icmp_seq=3 ttl=61 time=1.17 ms
+64 bytes from 20.0.0.2: icmp_seq=4 ttl=61 time=1.19 ms
+
+--- 20.0.0.2 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3058ms
+rtt min/avg/max/mdev = 0.562/0.980/1.190/0.252 ms
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 4 172.16.1.21
+[TIMEOUT] Command 'ping -c 4 172.16.1.21' on 'pc1' exceeded 10.0s.
+
+## Fault injection specific tests
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 4 20.0.0.5
+PING 20.0.0.5 (20.0.0.5) 56(84) bytes of data.
+From 192.168.0.6 icmp_seq=1 Destination Host Unreachable
+From 192.168.0.6 icmp_seq=2 Destination Host Unreachable
+From 192.168.0.6 icmp_seq=3 Destination Host Unreachable
+From 192.168.0.6 icmp_seq=4 Destination Host Unreachable
+
+--- 20.0.0.5 ping statistics ---
+4 packets transmitted, 0 received, +4 errors, 100% packet loss, time 3037ms
+pipe 3
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 traceroute -n -q 1 -w 1 20.0.0.5
+traceroute to 20.0.0.5 (20.0.0.5), 30 hops max, 60 byte packets
+ 1  10.0.0.1  0.250 ms
+ 2  192.168.0.3  0.464 ms
+ 3  192.168.0.6  1.052 ms
+ 4  *
+ 5  *
+ 6  *
+ 7  *
+ 8  *
+ 9  *
+10  *
+11  *
+12  *
+13  *
+14  *
+15  *
+16  *
+17  *
+18  *
+19  *
+20  *
+21  *
+22  *
+23  *
+24  *
+25  *
+26  *
+27  *
+28  *
+29  *
+30  *
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce external_router_1 "ip neigh show"
+192.168.0.7 dev eth0 lladdr b2:51:d6:2c:f4:32 REACHABLE 
+20.0.0.5 dev br0 INCOMPLETE 
+20.0.0.2 dev br0 lladdr 56:d5:63:b9:cc:85 STALE
+
+## Waited ~2 minutes for fault fingerprint to set
+
+## Epoch check — proof of frozen handshake and complete server-side peer wipe
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "wg show wg0 latest-handshakes"
+WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=	1796000234
+eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=	1796000234
+1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=	0
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg show wg0 latest-handshakes"
+pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=	1796000274
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 ping -c 3 172.16.1.1
+[TIMEOUT] Command 'ping -c 3 172.16.1.1' on 'pc1' exceeded 10.0s.
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg show wg0 latest-handshakes"
+pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=	1796000274
+
+## Final wg show snapshots
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 47868
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.5:51820
+  allowed ips: 172.16.1.0/24
+  latest handshake: 4 minutes, 25 seconds ago
+  transfer: 13.18 KiB received, 8.08 KiB sent
+
+(nika) uv run nika exec --session-id 20261129-165718-4e65ce vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:58795
+  allowed ips: 172.16.1.21/32
+  latest handshake: 5 minutes, 6 seconds ago
+  transfer: 12.77 KiB received, 2.28 KiB sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:59336
+  allowed ips: 172.16.1.22/32
+  latest handshake: 5 minutes, 6 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  allowed ips: 172.16.1.11/32
+

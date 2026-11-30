@@ -1,0 +1,119 @@
+## Phase 3 v2 — Pair 3a (overlay: wrong peer public key on vpn_server_1) — Restore
+## Session: 20261129-163933-787113
+
+## Restore commands (from documents/handtests/pair-3/pair-3a-restore.txt)
+## Step 1: remove fake key peer from vpn_server_1
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg set wg0 peer c8Sm9perTWfBAhVpFmpkBieQIoLAUI9RVFn40WxfyEc= remove"
+
+
+## Step 2: re-add real pc1 peer (endpoint omitted — pc1 initiates, WireGuard roams the endpoint)
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg set wg0 peer 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4= allowed-ips 172.16.1.11/32"
+
+
+## vpn_server_1 wg show — fake key gone, real pc1 peer restored, all peers healthy
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:49191
+  allowed ips: 172.16.1.22/32
+  latest handshake: 9 minutes, 21 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:58191
+  allowed ips: 172.16.1.21/32
+  latest handshake: 9 minutes, 21 seconds ago
+  transfer: 12.77 KiB received, 2.37 KiB sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  allowed ips: 172.16.1.11/32
+
+## pc1 wg show — fresh handshake, roamed endpoint auto-corrected
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 51085
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.2:51820
+  allowed ips: 172.16.1.0/24
+  latest handshake: Now
+  transfer: 15.52 KiB received, 17.94 KiB sent
+
+## Heal proof — symptom tests
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 ping -c 3 172.16.1.1
+PING 172.16.1.1 (172.16.1.1) 56(84) bytes of data.
+64 bytes from 172.16.1.1: icmp_seq=1 ttl=64 time=0.663 ms
+64 bytes from 172.16.1.1: icmp_seq=2 ttl=64 time=1.38 ms
+64 bytes from 172.16.1.1: icmp_seq=3 ttl=64 time=1.41 ms
+
+--- 172.16.1.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2026ms
+rtt min/avg/max/mdev = 0.663/1.150/1.406/0.344 ms
+
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+200
+
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 ping -c 4 172.16.1.11
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+64 bytes from 172.16.1.11: icmp_seq=1 ttl=64 time=0.685 ms
+64 bytes from 172.16.1.11: icmp_seq=2 ttl=64 time=1.41 ms
+64 bytes from 172.16.1.11: icmp_seq=3 ttl=64 time=1.52 ms
+64 bytes from 172.16.1.11: icmp_seq=4 ttl=64 time=1.37 ms
+
+--- 172.16.1.11 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3049ms
+rtt min/avg/max/mdev = 0.685/1.244/1.517/0.327 ms
+
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 ping -c 4 20.0.0.2
+PING 20.0.0.2 (20.0.0.2) 56(84) bytes of data.
+64 bytes from 20.0.0.2: icmp_seq=1 ttl=61 time=0.683 ms
+64 bytes from 20.0.0.2: icmp_seq=2 ttl=61 time=1.25 ms
+64 bytes from 20.0.0.2: icmp_seq=3 ttl=61 time=1.22 ms
+64 bytes from 20.0.0.2: icmp_seq=4 ttl=61 time=1.16 ms
+
+--- 20.0.0.2 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3023ms
+rtt min/avg/max/mdev = 0.683/1.077/1.254/0.230 ms
+
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 ping -c 4 172.16.1.21
+PING 172.16.1.21 (172.16.1.21) 56(84) bytes of data.
+64 bytes from 172.16.1.21: icmp_seq=1 ttl=63 time=1.13 ms
+64 bytes from 172.16.1.21: icmp_seq=2 ttl=63 time=1.95 ms
+64 bytes from 172.16.1.21: icmp_seq=3 ttl=63 time=2.12 ms
+64 bytes from 172.16.1.21: icmp_seq=4 ttl=63 time=1.90 ms
+
+--- 172.16.1.21 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3013ms
+rtt min/avg/max/mdev = 1.133/1.776/2.124/0.380 ms
+
+## vpn_server_1 wg show (after heal-proof traffic) — real pc1 peer now has a fresh handshake and roamed endpoint
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:49191
+  allowed ips: 172.16.1.22/32
+  latest handshake: 25 seconds ago
+  transfer: 1.80 KiB received, 4.36 KiB sent
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:58191
+  allowed ips: 172.16.1.21/32
+  latest handshake: 25 seconds ago
+  transfer: 26.20 KiB received, 8.14 KiB sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  endpoint: 10.0.0.2:51085
+  allowed ips: 172.16.1.11/32
+  latest handshake: 25 seconds ago
+  transfer: 10.39 KiB received, 15.43 KiB sent
+

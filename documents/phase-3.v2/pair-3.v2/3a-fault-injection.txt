@@ -1,0 +1,121 @@
+## Phase 3 v2 — Pair 3a (overlay: wrong peer public key on vpn_server_1) — Fault Injection
+## Session: 20261129-163933-787113
+
+## Fake key generated for this run (recorded separately in 3a-fakekey.txt): c8Sm9perTWfBAhVpFmpkBieQIoLAUI9RVFn40WxfyEc=
+
+## Fault injection commands (from documents/handtests/pair-3/pair-3a-fault-injection.txt)
+## Step 1: remove real pc1 peer from vpn_server_1
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg set wg0 peer 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4= remove"
+
+
+## Step 2: add fake key peer with pc1's allowed-ips
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg set wg0 peer c8Sm9perTWfBAhVpFmpkBieQIoLAUI9RVFn40WxfyEc= allowed-ips 172.16.1.11/32"
+
+
+## Immediate check: vpn_server_1 wg show — real pc1 key gone, fake key present with 172.16.1.11/32, web-server peers intact
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:49191
+  allowed ips: 172.16.1.22/32
+  latest handshake: 4 minutes, 10 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:58191
+  allowed ips: 172.16.1.21/32
+  latest handshake: 4 minutes, 10 seconds ago
+  transfer: 12.77 KiB received, 2.37 KiB sent
+
+peer: c8Sm9perTWfBAhVpFmpkBieQIoLAUI9RVFn40WxfyEc=
+  allowed ips: 172.16.1.11/32
+
+## Immediate check: pc1 wg show (unchanged local config, no new handshake since fault)
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 51085
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.2:51820
+  allowed ips: 172.16.1.0/24
+  latest handshake: 3 minutes, 31 seconds ago
+  transfer: 13.18 KiB received, 2.93 KiB sent
+
+## pc1 ping vpn_server_1 (172.16.1.1) — fails
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 ping -c 3 172.16.1.1
+[TIMEOUT] Command 'ping -c 3 172.16.1.1' on 'pc1' exceeded 10.0s.
+
+## pc1 curl web_server_1 — fails with 000
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+000
+
+## vpn_server_1 ping pc1 (172.16.1.11) x4 — fails, Destination Host Unreachable
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 ping -c 4 172.16.1.11
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+From 172.16.1.1 icmp_seq=1 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=2 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=3 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=4 Destination Host Unreachable
+
+--- 172.16.1.11 ping statistics ---
+4 packets transmitted, 0 received, +4 errors, 100% packet loss, time 3068ms
+
+## pc1 ping vpn_server_1 underlay (20.0.0.2) x4 — passes (underlay path unaffected, overlay-only fault)
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 ping -c 4 20.0.0.2
+PING 20.0.0.2 (20.0.0.2) 56(84) bytes of data.
+64 bytes from 20.0.0.2: icmp_seq=1 ttl=61 time=0.651 ms
+64 bytes from 20.0.0.2: icmp_seq=2 ttl=61 time=1.19 ms
+64 bytes from 20.0.0.2: icmp_seq=3 ttl=61 time=1.20 ms
+64 bytes from 20.0.0.2: icmp_seq=4 ttl=61 time=1.16 ms
+
+--- 20.0.0.2 ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3051ms
+rtt min/avg/max/mdev = 0.651/1.048/1.201/0.229 ms
+
+## pc1 ping web_server_1 (172.16.1.21) x4 — fails
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 ping -c 4 172.16.1.21
+[TIMEOUT] Command 'ping -c 4 172.16.1.21' on 'pc1' exceeded 10.0s.
+
+## Waited ~2 minutes for fault fingerprint to set (per documents/handtests/pair-3/pair-3-process.txt)
+
+## Post-wait check: pc1 wg show — handshake age climbing, sent-bytes increasing, received-bytes frozen = "sent, never answered"
+(nika) uv run nika exec --session-id 20261129-163933-787113 pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 51085
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.2:51820
+  allowed ips: 172.16.1.0/24
+  latest handshake: 6 minutes, 17 seconds ago
+  transfer: 13.18 KiB received, 6.54 KiB sent
+
+## Post-wait check: vpn_server_1 wg show — fake key peer still has no handshake
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:49191
+  allowed ips: 172.16.1.22/32
+  latest handshake: 6 minutes, 58 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:58191
+  allowed ips: 172.16.1.21/32
+  latest handshake: 6 minutes, 58 seconds ago
+  transfer: 12.77 KiB received, 2.37 KiB sent
+
+peer: c8Sm9perTWfBAhVpFmpkBieQIoLAUI9RVFn40WxfyEc=
+  allowed ips: 172.16.1.11/32
+

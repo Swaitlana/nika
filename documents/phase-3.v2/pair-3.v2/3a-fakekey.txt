@@ -1,0 +1,7 @@
+## Fake key generated for Pair 3a fault injection (overlay: wrong peer public key on vpn_server_1)
+## Session: 20261129-163933-787113
+## New key for v2 (not the v1 key from documents/phase-3/pair-3/3a-fakekey.txt)
+
+(nika) uv run nika exec --session-id 20261129-163933-787113 vpn_server_1 "wg genkey | wg pubkey"
+c8Sm9perTWfBAhVpFmpkBieQIoLAUI9RVFn40WxfyEc=
+

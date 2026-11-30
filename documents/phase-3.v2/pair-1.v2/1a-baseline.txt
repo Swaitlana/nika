@@ -1,0 +1,74 @@
+## Phase 3 v2 — Pair 1a (overlay: peer removed from vpn_server_1) — Baseline
+## Session: 20261129-161933-1d7150 (fresh lab, deployed for this half only)
+## Same checks as documents/phase-3/pair-1/1a-baseline.txt
+
+## 1. wg config on pc1 in a healthy state
+(nika) uv run nika exec --session-id 20261129-161933-1d7150 pc1 "wg show"
+interface: wg0
+  public key: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  private key: (hidden)
+  listening port: 54535
+
+peer: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  endpoint: 20.0.0.2:51820
+  allowed ips: 172.16.1.0/24
+
+## 2. wg configuration on vpn_server_1
+(nika) uv run nika exec --session-id 20261129-161933-1d7150 vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:46784
+  allowed ips: 172.16.1.22/32
+  latest handshake: 24 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:52598
+  allowed ips: 172.16.1.21/32
+  latest handshake: 24 seconds ago
+  transfer: 564 B received, 476 B sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  allowed ips: 172.16.1.11/32
+
+## 3. pc1 ping vpn_server_1 (172.16.1.1)
+(nika) uv run nika exec --session-id 20261129-161933-1d7150 pc1 ping -c 3 172.16.1.1
+PING 172.16.1.1 (172.16.1.1) 56(84) bytes of data.
+64 bytes from 172.16.1.1: icmp_seq=1 ttl=64 time=1.90 ms
+64 bytes from 172.16.1.1: icmp_seq=2 ttl=64 time=1.34 ms
+64 bytes from 172.16.1.1: icmp_seq=3 ttl=64 time=1.45 ms
+
+--- 172.16.1.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2013ms
+rtt min/avg/max/mdev = 1.340/1.561/1.899/0.242 ms
+
+## 4. pc1 ping web_server_1 (172.16.1.21)
+(nika) uv run nika exec --session-id 20261129-161933-1d7150 pc1 ping -c 3 172.16.1.21
+PING 172.16.1.21 (172.16.1.21) 56(84) bytes of data.
+64 bytes from 172.16.1.21: icmp_seq=1 ttl=63 time=1.16 ms
+64 bytes from 172.16.1.21: icmp_seq=2 ttl=63 time=2.96 ms
+64 bytes from 172.16.1.21: icmp_seq=3 ttl=63 time=1.94 ms
+
+--- 172.16.1.21 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2012ms
+rtt min/avg/max/mdev = 1.156/2.018/2.961/0.739 ms
+
+## 5. pc1 curl web_server_1
+(nika) uv run nika exec --session-id 20261129-161933-1d7150 pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+200
+
+## 6. vpn_server_1 ping pc1 (172.16.1.11)
+(nika) uv run nika exec --session-id 20261129-161933-1d7150 vpn_server_1 ping -c 3 172.16.1.11
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+64 bytes from 172.16.1.11: icmp_seq=1 ttl=64 time=0.723 ms
+64 bytes from 172.16.1.11: icmp_seq=2 ttl=64 time=1.03 ms
+64 bytes from 172.16.1.11: icmp_seq=3 ttl=64 time=1.32 ms
+
+--- 172.16.1.11 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2045ms
+rtt min/avg/max/mdev = 0.723/1.024/1.318/0.242 ms
+

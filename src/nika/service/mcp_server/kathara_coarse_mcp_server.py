@@ -27,6 +27,7 @@ from mcp.server.fastmcp import FastMCP
 
 from nika.service.kathara import KatharaAPIALL as KatharaAPI
 from nika.service.mcp_server.mcp_session_context import get_lab_name
+from nika.service.mcp_server.node_roles import discover_nodes
 from nika.utils.errors import safe_tool
 
 # Initialize FastMCP server
@@ -49,22 +50,10 @@ _RIP_EXEC_CMDS = ["show ip rip", "show ip rip status", "show interface"]
 _WEB_PORT = 80
 
 
-def _discover_nodes(kathara_api):
-    """Classify lab nodes by role using image-based detection.
-
-    Returns (routers, vpn_hosts, client_hosts, web_hosts).
-
-    Uses load_machines() rather than get_hosts(): get_hosts() filters on
-    'base' in image and would return an EMPTY list for this scenario, whose
-    hosts use the kathara/nika-wireguard image. load_machines() classifies
-    by image and name, so wireguard hosts land in .hosts / .servers correctly.
-    """
-    kathara_api.load_machines()
-    routers = list(kathara_api.routers)
-    client_hosts = list(kathara_api.hosts)
-    vpn_hosts = list(kathara_api.servers.get("vpn", []))
-    web_hosts = list(kathara_api.servers.get("web", []))
-    return routers, vpn_hosts, client_hosts, web_hosts
+# Node classification lives in node_roles.py so FINE builds its input
+# allow-lists from the same lists. The _discover_nodes name is kept because
+# documents/phase-3/capture_tools.py (v1 evidence script) calls it.
+_discover_nodes = discover_nodes
 
 
 @safe_tool
@@ -134,11 +123,12 @@ async def check_endpoint() -> str:
       - application-layer web test: each internal client curls each web service
         over the VPN tunnel (curl_web_test to the web server's inner tunnel IP)
 
-    The all-pairs matrix subsumes targeted ping_pair information, so ping_pair
-    is not separately bundled.
+    The reachability matrix is the same get_reachability() call FINE exposes.
+    It does NOT cover ping_pair (it pings two random destinations, from hosts
+    only, to eth0 addresses only); ping_pair is instead removed from FINE.
 
-    Sockets and counters are bundled to match FINE's netstat and
-    ip_addr_statistics tools, both of which accept any node name including
+    Sockets and counters are bundled to match FINE's netstat (fixed to -tuln)
+    and ip_addr_statistics tools, both of which accept any node name including
     routers. Both conditions therefore expose the same surface (Phase 3).
 
     DESIGN DECISION (confirmed): the web test loops client x web-server and

@@ -20,3 +20,4 @@ uv.lock
 .DS_Store
 **/.DS_Store
 documents/handtests/Runbook.md
+documents/*.docx
