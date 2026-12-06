@@ -1,0 +1,340 @@
+## Phase 2 — custom fault classes — checks 1 and 2 (problem pool + failure describe)
+## Date: 2026-12-06 11:50:33 PST
+
+## 1. list_avail_problem_names(): count, unique count, then every name
+(nika) uv run python -c "from nika.orchestrator.problems.prob_pool import list_avail_problem_names as l; n=l(); print(len(n), len(set(n))); print(*n, sep=chr(10))"
+62 62
+rip_missing_route_advertisement
+vpn_server_peer_removed
+vpn_peer_key_mismatch
+vpn_port_blocked_in_transit
+vpn_client_wrong_endpoint
+vpn_server_public_ip_changed
+dns_record_error
+host_crash
+host_ip_conflict
+host_incorrect_dns
+host_incorrect_gateway
+host_incorrect_ip
+host_incorrect_netmask
+host_missing_ip
+dhcp_service_down
+dns_service_down
+host_vpn_membership_missing
+link_detach
+link_down
+link_flap
+link_fragmentation_disabled
+arp_acl_block
+bgp_acl_block
+dns_port_blocked
+http_acl_block
+icmp_acl_block
+ospf_acl_block
+bgp_asn_misconfig
+bgp_blackhole_route_leak
+bgp_hijacking
+bgp_missing_route_advertisement
+host_static_blackhole
+dhcp_missing_subnet
+mac_address_conflict
+ospf_area_misconfiguration
+ospf_neighbor_missing
+p4_aggressive_detection_thresholds
+flow_rule_loop
+flow_rule_shadowing
+sdn_controller_crash
+southbound_port_block
+southbound_port_mismatch
+p4_header_definition_error
+p4_compilation_error_parser_state
+mpls_label_limit_exceeded
+p4_table_entry_misconfig
+p4_table_entry_missing
+bmv2_switch_down
+frr_service_down
+arp_cache_poisoning
+dhcp_spoofed_dns
+dhcp_spoofed_gateway
+dhcp_spoofed_subnet
+web_dos_attack
+incast_traffic_network_limitation
+link_bandwidth_throttling
+link_high_packet_corruption
+dns_lookup_latency
+load_balancer_overload
+receiver_resource_contention
+sender_application_delay
+sender_resource_contention
+
+## 2. nika failure describe for the 6 new faults
+(nika) uv run nika failure describe vpn_server_peer_removed
+Problem: vpn_server_peer_removed
+Parameters for removing a client's peer from the VPN server's wg0.
+
+Parameter schema (JSON Schema):
+{
+  "description": "Parameters for removing a client's peer from the VPN server's wg0.",
+  "properties": {
+    "client_host": {
+      "default": "pc1",
+      "description": "VPN client whose peer is removed on the server.",
+      "title": "Client Host",
+      "type": "string"
+    },
+    "vpn_server": {
+      "default": "vpn_server_1",
+      "description": "VPN server holding the peer.",
+      "title": "Vpn Server",
+      "type": "string"
+    },
+    "client_allowed_ips": {
+      "default": "172.16.1.11/32",
+      "description": "Client's allowed-ips, used on recovery.",
+      "title": "Client Allowed Ips",
+      "type": "string"
+    },
+    "restore_endpoint": {
+      "default": "10.0.0.2:51803",
+      "description": "Endpoint used on recovery (as typed in the hand test; WireGuard roams it on pc1's next handshake).",
+      "title": "Restore Endpoint",
+      "type": "string"
+    }
+  },
+  "title": "VPNServerPeerRemovedParams",
+  "type": "object"
+}
+
+Usage example:
+  nika failure inject vpn_server_peer_removed --set client_host=<value> --set vpn_server=<value> --set client_allowed_ips=<value> --set restore_endpoint=<value>
+exit code: 0
+
+(nika) uv run nika failure describe rip_missing_route_advertisement
+Problem: rip_missing_route_advertisement
+Parameters for withdrawing a network statement from a router's RIP config.
+
+Parameter schema (JSON Schema):
+{
+  "description": "Parameters for withdrawing a network statement from a router's RIP config.",
+  "properties": {
+    "router_name": {
+      "default": "external_router_1",
+      "description": "Router whose RIP network statement is removed.",
+      "title": "Router Name",
+      "type": "string"
+    },
+    "network": {
+      "default": "20.0.0.0/24",
+      "description": "RIP network statement to remove.",
+      "title": "Network",
+      "type": "string"
+    },
+    "observer_router": {
+      "default": "gateway_router",
+      "description": "Router whose route table must lose the network.",
+      "title": "Observer Router",
+      "type": "string"
+    },
+    "wait_seconds": {
+      "default": 180,
+      "description": "How long verify/recovery checks wait for RIP to converge.",
+      "title": "Wait Seconds",
+      "type": "integer"
+    },
+    "poll_seconds": {
+      "default": 10,
+      "description": "Poll interval while waiting for RIP to converge.",
+      "title": "Poll Seconds",
+      "type": "integer"
+    }
+  },
+  "title": "RIPMissingRouteAdvertisementParams",
+  "type": "object"
+}
+
+Usage example:
+  nika failure inject rip_missing_route_advertisement --set router_name=<value> --set network=<value> --set observer_router=<value> --set wait_seconds=<value> --set poll_seconds=<value>
+exit code: 0
+
+(nika) uv run nika failure describe vpn_peer_key_mismatch
+Problem: vpn_peer_key_mismatch
+Parameters for replacing a client's peer key on the VPN server with a fake key.
+
+Parameter schema (JSON Schema):
+{
+  "description": "Parameters for replacing a client's peer key on the VPN server with a fake key.",
+  "properties": {
+    "client_host": {
+      "default": "pc1",
+      "description": "VPN client whose peer key is replaced on the server.",
+      "title": "Client Host",
+      "type": "string"
+    },
+    "vpn_server": {
+      "default": "vpn_server_1",
+      "description": "VPN server holding the peer.",
+      "title": "Vpn Server",
+      "type": "string"
+    },
+    "fake_key": {
+      "default": "aVG5zRDhyQnRHjIsOJUQHkwystRcaFY3urjYySSUizY=",
+      "description": "Wrong public key installed for the client (from documents/handtests/pair-3/pair-3a-fakekey.txt).",
+      "title": "Fake Key",
+      "type": "string"
+    },
+    "client_allowed_ips": {
+      "default": "172.16.1.11/32",
+      "description": "Client's allowed-ips.",
+      "title": "Client Allowed Ips",
+      "type": "string"
+    }
+  },
+  "title": "VPNPeerKeyMismatchParams",
+  "type": "object"
+}
+
+Usage example:
+  nika failure inject vpn_peer_key_mismatch --set client_host=<value> --set vpn_server=<value> --set fake_key=<value> --set client_allowed_ips=<value>
+exit code: 0
+
+(nika) uv run nika failure describe vpn_port_blocked_in_transit
+Problem: vpn_port_blocked_in_transit
+Parameters for dropping the VPN server's WireGuard UDP traffic on a transit router.
+
+Parameter schema (JSON Schema):
+{
+  "description": "Parameters for dropping the VPN server's WireGuard UDP traffic on a transit router.",
+  "properties": {
+    "router_name": {
+      "default": "gateway_router",
+      "description": "Transit router that drops the traffic.",
+      "title": "Router Name",
+      "type": "string"
+    },
+    "server_ip": {
+      "default": "20.0.0.2",
+      "description": "VPN server's public (underlay) IP.",
+      "title": "Server Ip",
+      "type": "string"
+    },
+    "wg_port": {
+      "default": 51820,
+      "description": "VPN server's WireGuard UDP port.",
+      "title": "Wg Port",
+      "type": "integer"
+    }
+  },
+  "title": "VPNPortBlockedInTransitParams",
+  "type": "object"
+}
+
+Usage example:
+  nika failure inject vpn_port_blocked_in_transit --set router_name=<value> --set server_ip=<value> --set wg_port=<value>
+exit code: 0
+
+(nika) uv run nika failure describe vpn_client_wrong_endpoint
+Problem: vpn_client_wrong_endpoint
+Parameters for pointing a client's server peer at a wrong endpoint.
+
+Parameter schema (JSON Schema):
+{
+  "description": "Parameters for pointing a client's server peer at a wrong endpoint.",
+  "properties": {
+    "client_host": {
+      "default": "pc1",
+      "description": "VPN client whose server endpoint is changed.",
+      "title": "Client Host",
+      "type": "string"
+    },
+    "vpn_server": {
+      "default": "vpn_server_1",
+      "description": "VPN server the client peers with.",
+      "title": "Vpn Server",
+      "type": "string"
+    },
+    "wrong_endpoint": {
+      "default": "20.0.0.5:51820",
+      "description": "Wrong endpoint set on the client.",
+      "title": "Wrong Endpoint",
+      "type": "string"
+    },
+    "correct_endpoint": {
+      "default": "20.0.0.2:51820",
+      "description": "Correct endpoint, used on recovery.",
+      "title": "Correct Endpoint",
+      "type": "string"
+    },
+    "client_allowed_ips": {
+      "default": "172.16.1.11/32",
+      "description": "Client's allowed-ips on the server.",
+      "title": "Client Allowed Ips",
+      "type": "string"
+    }
+  },
+  "title": "VPNClientWrongEndpointParams",
+  "type": "object"
+}
+
+Usage example:
+  nika failure inject vpn_client_wrong_endpoint --set client_host=<value> --set vpn_server=<value> --set wrong_endpoint=<value> --set correct_endpoint=<value> --set client_allowed_ips=<value>
+exit code: 0
+
+(nika) uv run nika failure describe vpn_server_public_ip_changed
+Problem: vpn_server_public_ip_changed
+Parameters for moving the VPN server's public interface to a different IP.
+
+Parameter schema (JSON Schema):
+{
+  "description": "Parameters for moving the VPN server's public interface to a different IP.",
+  "properties": {
+    "vpn_server": {
+      "default": "vpn_server_1",
+      "description": "VPN server whose public IP is changed.",
+      "title": "Vpn Server",
+      "type": "string"
+    },
+    "client_host": {
+      "default": "pc1",
+      "description": "VPN client whose peer is reset on the server.",
+      "title": "Client Host",
+      "type": "string"
+    },
+    "intf_name": {
+      "default": "eth0",
+      "description": "Server's public interface.",
+      "title": "Intf Name",
+      "type": "string"
+    },
+    "old_ip": {
+      "default": "20.0.0.2/24",
+      "description": "Server's correct public IP.",
+      "title": "Old Ip",
+      "type": "string"
+    },
+    "new_ip": {
+      "default": "20.0.0.5/24",
+      "description": "Wrong public IP set on the server.",
+      "title": "New Ip",
+      "type": "string"
+    },
+    "gateway": {
+      "default": "20.0.0.1",
+      "description": "Default gateway, re-added after the address change.",
+      "title": "Gateway",
+      "type": "string"
+    },
+    "client_allowed_ips": {
+      "default": "172.16.1.11/32",
+      "description": "Client's allowed-ips on the server.",
+      "title": "Client Allowed Ips",
+      "type": "string"
+    }
+  },
+  "title": "VPNServerPublicIPChangedParams",
+  "type": "object"
+}
+
+Usage example:
+  nika failure inject vpn_server_public_ip_changed --set vpn_server=<value> --set client_host=<value> --set intf_name=<value> --set old_ip=<value> --set new_ip=<value> --set gateway=<value> --set client_allowed_ips=<value>
+exit code: 0
+

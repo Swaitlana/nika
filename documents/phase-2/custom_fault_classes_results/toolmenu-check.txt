@@ -1,0 +1,16 @@
+## Phase 2 — custom fault classes — check 4 (tool menus unchanged)
+## Date: 2026-12-06 11:53:45 PST
+
+(nika) uv run python tests/toolmenu_check.py
+=== COARSE server tool menu ===
+['check_endpoint', 'check_overlay', 'check_underlay']
+
+=== FINE server tool menus ===
+base: ['curl_web_test', 'get_host_net_config', 'get_reachability', 'get_tunnel_status', 'ip_addr_statistics', 'netstat']
+frr : ['frr_exec', 'frr_show_ip_route', 'frr_show_running_config']
+
+=== CHECKS ===
+COARSE == 3 aggregates only: True 
+escape hatches gone from FINE: True 
+get_tunnel_status in FINE base: True
+FINE == 9 expected tools: True 

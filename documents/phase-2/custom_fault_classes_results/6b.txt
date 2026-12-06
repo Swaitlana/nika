@@ -1,0 +1,178 @@
+## Phase 2 — custom fault classes — 6b (underlay: vpn_server_1 eth0 moved to 20.0.0.5/24)
+## Problem: vpn_server_public_ip_changed
+## Session: 20261206-115759-d57af3
+## Date: 2026-12-06 11:57:59 PST
+
+## 1. RIP convergence check before inject (20.0.0.0/24 must be in gateway_router's show ip route)
+(polled every 10 s) 20.0.0.0/24 present in gateway_router's show ip route after 0 s
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 gateway_router "vtysh -c 'show ip route'"
+Codes: K - kernel route, C - connected, L - local, S - static,
+       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,
+       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,
+       f - OpenFabric, t - Table-Direct,
+       > - selected route, * - FIB route, q - queued, r - rejected, b - backup
+       t - trapped, o - offload failure
+
+IPv4 unicast VRF default:
+R>* 10.0.0.0/24 [120/2] via 192.168.0.2, eth0, weight 1, 00:00:05
+R>* 10.0.1.0/24 [120/2] via 192.168.0.4, eth1, weight 1, 00:00:06
+R>* 20.0.0.0/24 [120/2] via 192.168.0.6, eth2, weight 1, 00:00:05
+R>* 192.168.0.0/31 [120/2] via 192.168.0.4, eth1, weight 1, 00:00:06
+C>* 192.168.0.2/31 is directly connected, eth0, weight 1, 00:00:07
+L>* 192.168.0.3/32 is directly connected, eth0, weight 1, 00:00:07
+C>* 192.168.0.4/31 is directly connected, eth1, weight 1, 00:00:07
+L>* 192.168.0.5/32 is directly connected, eth1, weight 1, 00:00:07
+C>* 192.168.0.6/31 is directly connected, eth2, weight 1, 00:00:07
+L>* 192.168.0.7/32 is directly connected, eth2, weight 1, 00:00:07
+
+## 2. Inject
+(nika) uv run nika failure inject vpn_server_public_ip_changed --session-id 20261206-115759-d57af3
+exit code: 0  (inject + verify took 2 s)
+
+## verify_fault result (failure_verified / failure_verify_failed event in results/20261206-115759-d57af3/events.jsonl)
+failure_verified
+{
+  "verified": true,
+  "root_cause_name": "vpn_server_public_ip_changed",
+  "faulty_devices": [
+    "vpn_server_1"
+  ],
+  "details": {
+    "vpn_server": "vpn_server_1",
+    "intf_addrs": "126: eth0    inet 20.0.0.5/24 scope global eth0\\       valid_lft forever preferred_lft forever",
+    "default_route": "default via 20.0.0.1 dev eth0",
+    "has_new_ip": true,
+    "has_old_ip": false,
+    "default_via_gateway": true
+  }
+}
+
+## 3. Fault state (read-only, no tunnel traffic)
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 vpn_server_1 "ip addr show eth0"
+126: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP group default qlen 1000
+    link/ether 5e:7f:99:f6:59:52 brd ff:ff:ff:ff:ff:ff
+    inet 20.0.0.5/24 scope global eth0
+       valid_lft forever preferred_lft forever
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 vpn_server_1 "ip route show"
+default via 20.0.0.1 dev eth0 
+20.0.0.0/24 dev eth0 proto kernel scope link src 20.0.0.5 
+172.16.1.0/24 dev wg0 proto kernel scope link src 172.16.1.1
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:49352
+  allowed ips: 172.16.1.21/32
+  latest handshake: 10 seconds ago
+  transfer: 532 B received, 476 B sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:37128
+  allowed ips: 172.16.1.22/32
+  latest handshake: 10 seconds ago
+  transfer: 532 B received, 476 B sent
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  allowed ips: 172.16.1.11/32
+
+## 4. Symptom checks
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 pc1 "ping -c 3 172.16.1.1"
+[TIMEOUT] Command 'ping -c 3 172.16.1.1' on 'pc1' exceeded 10.0s.
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 pc1 "ping -c 3 172.16.1.21"
+[TIMEOUT] Command 'ping -c 3 172.16.1.21' on 'pc1' exceeded 10.0s.
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+000
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 vpn_server_1 "ping -c 3 172.16.1.11"
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+From 172.16.1.1 icmp_seq=1 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=2 Destination Host Unreachable
+From 172.16.1.1 icmp_seq=3 Destination Host Unreachable
+
+--- 172.16.1.11 ping statistics ---
+3 packets transmitted, 0 received, +3 errors, 100% packet loss, time 2074ms
+
+## 5. Recover
+(nika) uv run python documents/phase-2/custom_fault_classes_results/recover_fault.py vpn_server_public_ip_changed --session-id 20261206-115759-d57af3
+recover_fault() done: problem=vpn_server_public_ip_changed session=20261206-115759-d57af3
+
+## State after recover
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 vpn_server_1 "ip addr show eth0"
+126: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc pfifo_fast state UP group default qlen 1000
+    link/ether 5e:7f:99:f6:59:52 brd ff:ff:ff:ff:ff:ff
+    inet 20.0.0.2/24 scope global eth0
+       valid_lft forever preferred_lft forever
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 vpn_server_1 "ip route show"
+default via 20.0.0.1 dev eth0 
+20.0.0.0/24 dev eth0 proto kernel scope link src 20.0.0.2 
+172.16.1.0/24 dev wg0 proto kernel scope link src 172.16.1.1
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 vpn_server_1 "wg show"
+interface: wg0
+  public key: pNjUktPKMOKqq88UPy4BC1TLipjdJPM2ozWZjM8YNjA=
+  private key: (hidden)
+  listening port: 51820
+
+peer: 1nsFyoZafBoCbR9Pedsyf2rqjvn6EtsP65wztLsvVV4=
+  endpoint: 10.0.0.2:37406
+  allowed ips: 172.16.1.11/32
+  latest handshake: 2 seconds ago
+  transfer: 1.52 KiB received, 1.03 KiB sent
+
+peer: eru0IX0x/rb5zuoxtEBZSSFEX7wyixmGPP0q3aNyIRs=
+  endpoint: 20.0.0.4:37128
+  allowed ips: 172.16.1.22/32
+  latest handshake: 29 seconds ago
+  transfer: 624 B received, 656 B sent
+
+peer: WlmcLCe6ThCHdyAtoS3yPuKnUK9WkSJxp7LFRutG72Y=
+  endpoint: 20.0.0.3:49352
+  allowed ips: 172.16.1.21/32
+  latest handshake: 29 seconds ago
+  transfer: 1.17 KiB received, 1.64 KiB sent
+
+## 6. Restore checks
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 pc1 "ping -c 3 172.16.1.1"
+PING 172.16.1.1 (172.16.1.1) 56(84) bytes of data.
+64 bytes from 172.16.1.1: icmp_seq=1 ttl=64 time=0.729 ms
+64 bytes from 172.16.1.1: icmp_seq=2 ttl=64 time=1.20 ms
+64 bytes from 172.16.1.1: icmp_seq=3 ttl=64 time=1.43 ms
+
+--- 172.16.1.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2011ms
+rtt min/avg/max/mdev = 0.729/1.120/1.431/0.292 ms
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 pc1 "ping -c 3 172.16.1.21"
+PING 172.16.1.21 (172.16.1.21) 56(84) bytes of data.
+64 bytes from 172.16.1.21: icmp_seq=1 ttl=63 time=1.07 ms
+64 bytes from 172.16.1.21: icmp_seq=2 ttl=63 time=1.89 ms
+64 bytes from 172.16.1.21: icmp_seq=3 ttl=63 time=1.93 ms
+
+--- 172.16.1.21 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2009ms
+rtt min/avg/max/mdev = 1.072/1.631/1.927/0.395 ms
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 pc1 "curl -s -m 5 -o /dev/null -w '%{http_code}' http://172.16.1.21"
+200
+
+(nika) uv run nika exec --session-id 20261206-115759-d57af3 vpn_server_1 "ping -c 3 172.16.1.11"
+PING 172.16.1.11 (172.16.1.11) 56(84) bytes of data.
+64 bytes from 172.16.1.11: icmp_seq=1 ttl=64 time=0.702 ms
+64 bytes from 172.16.1.11: icmp_seq=2 ttl=64 time=1.39 ms
+64 bytes from 172.16.1.11: icmp_seq=3 ttl=64 time=1.31 ms
+
+--- 172.16.1.11 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2047ms
+rtt min/avg/max/mdev = 0.702/1.134/1.386/0.306 ms
+
+## 7. Close
+(nika) uv run nika session close 20261206-115759-d57af3 -y
+Closed: 20261206-115759-d57af3
