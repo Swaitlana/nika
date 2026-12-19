@@ -27,6 +27,8 @@ Study run loop (full CLI reference: `src/nika/codex_cli/README.md`):
 ```shell
 nika env run rip_small_internet_vpn -t s              # prints session_id=...
 nika exec <host> <cmd...>                             # hand-inject / inspect (see documents/handtests/*/pair-*-process.txt)
+nika failure inject <root_cause_name>                 # runs inject_fault + verify_fault; aborts the run if verify fails
+uv run python documents/phase-2/custom_fault_classes_results/recover_fault.py <root_cause_name> [--session-id <id>]   # no `nika failure recover` exists
 TOOL_GRANULARITY=coarse nika agent run -a react -b openai -m gpt-5-mini -n 20
 nika session close -y
 nika eval metrics && nika eval judge -b openai -m gpt-5-mini && nika eval publish
@@ -42,7 +44,7 @@ uv run python documents/phase-3.v2/capture_tools.py <label> <out_dir>   # fairne
 
 **Scenarios** (`net_env/`) are `NetworkEnvBase` subclasses registered **explicitly** in `net_env/net_env_pool.py::_NET_ENVS`. Scalable ones set `TOPO_SIZE` to a list, which makes `-t s|m|l` mandatory.
 
-**Problems** (`orchestrator/problems/<category>/*.py`) are **auto-discovered** by `prob_pool.py`: every `TaskBase` subclass is registered by `META.root_cause_name` × `task_level`. The pattern (see `end_host_failure/vpn.py`) has three parts: a pydantic `Params` model (used by `failure describe` / `--set`), a `*Base` mixin with `inject_fault` + `verify_fault` (returns `build_verify_result`), and three concrete classes that mix in `DetectionTask` / `LocalizationTask` / `RCATask`. Kathará command wrappers live in `service/kathara/`. `base_api.exec_cmd` runs everything through `/bin/bash -c` and escapes quotes but not `;`.
+**Problems** (`orchestrator/problems/<category>/*.py`) are **auto-discovered** by `prob_pool.py`: every `TaskBase` subclass is registered by `META.root_cause_name` × `task_level`. The pattern (see `end_host_failure/vpn.py`) has three parts: a pydantic `Params` model (used by `failure describe` / `--set`), a `*Base` mixin with `inject_fault` + `verify_fault` (returns `build_verify_result`), and three concrete classes that mix in `DetectionTask` / `LocalizationTask` / `RCATask`. The 6 study faults live in `problems/custom_fault_classes/pair{1,3,6}.py` and also have `recover_fault(params=None)`. The pool holds 62 names (56 upstream + 6 study). Kathará command wrappers live in `service/kathara/`. `base_api.exec_cmd` runs everything through `/bin/bash -c` and escapes quotes but not `;`.
 
 **MCP servers** (`service/mcp_server/`, FastMCP over stdio) find their lab through `NIKA_SESSION_ID` (`mcp_session_context.get_lab_name()`), and `@safe_tool` turns exceptions into `{"error": ...}`. `task_mcp_server.py` exposes `list_avail_problems` + `submit` and writes `submission.json`.
 
@@ -71,16 +73,26 @@ uv run python documents/phase-3.v2/capture_tools.py <label> <out_dir>   # fairne
 
 | Pair | Symptom | a: overlay cause | b: underlay cause |
 |---|---|---|---|
-| 1 | Tunnel dead, no handshake | Peer removed from server wg config (`host_vpn_membership_missing` exists) | Edge router stops advertising server subnet in RIP |
-| 3 | Handshake sent, never answered | Wrong peer public key | Transit router drops UDP 51820 |
-| 6 | No handshake, endpoint silent | Wrong endpoint IP in client wg config | Server public interface IP misconfigured |
+| 1 | Tunnel dead, no handshake | Peer removed from server wg config (`vpn_server_peer_removed`) | Edge router stops advertising server subnet in RIP (`rip_missing_route_advertisement`) |
+| 3 | Handshake sent, never answered | Wrong peer public key (`vpn_peer_key_mismatch`) | Transit router drops UDP 51820 (`vpn_port_blocked_in_transit`) |
+| 6 | No handshake, endpoint silent | Wrong endpoint IP in client wg config (`vpn_client_wrong_endpoint`) | Server public interface IP misconfigured (`vpn_server_public_ip_changed`) |
 
-Pair 6 is weaker: pc1's wg config shows a different endpoint in each half (and a hand ping pc1 → 20.0.0.2 passes in 6a, fails in 6b), so it's reported separately. Since `ping_pair` was removed, no tool in either condition can make that exact ping. The halves are still told apart, equally in both conditions, by the mismatch between pc1's endpoint and vpn_server_1's eth0 address. The research doc's pair 6 note, which says the ping is "available in both conditions", is out of date. The doc also says the call-order handshake effect "should be noted under Limitations", but its Limitations list doesn't include it yet. The user updates the docx; don't edit it. So far the pairs have only been **hand-tested** with `nika exec` (`documents/handtests/`). The underlay problem classes don't exist in `orchestrator/problems/` yet, and each must be written as a new class following the pattern above.
+Pair 6 is weaker: pc1's wg config shows a different endpoint in each half (and a hand ping pc1 → 20.0.0.2 passes in 6a, fails in 6b), so it's reported separately. Since `ping_pair` was removed, no tool in either condition can make that exact ping. The halves are still told apart, equally in both conditions, by the mismatch between pc1's endpoint and vpn_server_1's eth0 address. The research doc's pair 6 note, which says the ping is "available in both conditions", is out of date. The doc also says the call-order handshake effect "should be noted under Limitations", but its Limitations list doesn't include it yet. The user updates the docx; don't edit it.
+
+**Fault classes** (`problems/custom_fault_classes/`, all `MISCONFIGURATION`, added 2026-12-06). Each class copies its hand test in `documents/handtests/` exactly; don't add steps the hand test didn't have.
+- Defaults are fixed (pc1, vpn_server_1, gateway_router, external_router_1), with no random choices. `--set` overrides are allowed, but `faulty_devices` (the ground truth) always uses the defaults, as the upstream classes do.
+- WireGuard public keys are read live (`wg show wg0 public-key`). The 3a fake key is a `Params` default.
+- All 6 share `symptom_desc = "Some hosts cannot reach services over the VPN."`, which must never differ between halves.
+- 6a and 6b end by removing and re-adding pc1's peer on vpn_server_1, which clears the server's learned endpoint, as the hand tests did. 1a and 3a remove the peer as the fault itself. 1b and 3b don't touch it.
+- inject/verify send no tunnel traffic (ping/curl), so pc1 stays cold.
+- 1a's recover re-adds pc1 with `endpoint 10.0.0.2:51803`, copied from the hand test (the port is a typo; WireGuard roams it on pc1's next handshake).
+- `host_vpn_membership_missing` and `host_incorrect_ip` stay registered on purpose.
+- Evidence: `documents/phase-2/custom_fault_classes_results/`, with one fresh lab per fault: inject + verify, 4 symptom checks, recover, 4 restore checks, close. It also holds the pool/describe and toolmenu checks. All passed.
 
 **Metric:** pass = RCA **F1 == 1.0**, meaning the agent named exactly the correct cause. NIKA's headline accuracy is a list-overlap check, so naming both or every cause still scores full marks; use F1 instead. Drop runs scored `-1` (invalid or failed) before averaging. Chance is about 25%, because scoring runs against the whole problem pool; report a confusion matrix. The LLM judge is secondary only.
 
 **Phase status** (phases run strictly in order; any agent run before Phase 3 is complete gets thrown away):
-- Phases 0–2 are done (lab bring-up, tool conditions + `tool_granularity` recording, hand-tested pairs).
+- Phases 0–2 are done (lab bring-up, tool conditions + `tool_granularity` recording, hand-tested pairs, and, as a Phase 2 leftover finished 2026-12-06, the 6 fault problem classes).
 - **Phase 3 (fairness check) is complete: all fixes and the v2 captures passed (2026-11-29) and the user signed it off.** Phase 4 can start. The v1 captures (`documents/phase-3/tools-*.txt`) matched, but a code review on 2026-11-28 found gaps, all of which favor FINE. In v1, FINE tools with free-text inputs let an agent run any shell command (`netstat` printed `BACKDOOR-WORKS`). FINE could also see facts COARSE could not, `ping_pair` had no COARSE equivalent, and `systemctl_ops` gave a FINE-only false clue. Fixes, in order:
   1. ✅ `ping_pair` removed from FINE (decorator commented out). `check_endpoint`'s comment, which wrongly claimed its matrix covers `ping_pair`, has been corrected.
   2. ✅ `systemctl_ops` removed from FINE the same way.
@@ -109,6 +121,8 @@ Pair 6 is weaker: pc1's wg config shows a different endpoint in each half (and a
 - pc2 has no WireGuard interface, so its web tests always fail.
 - `get_reachability` lists every host's real address in its header on every call (e.g. `"vpn_server_1":"20.0.0.5"` in 6b), whichever destinations it then picks.
 - No tool in either condition runs `iptables`, so the 3b DROP rules are invisible in both. An agent can only infer 3b: keys correct, underlay ping works, handshakes unanswered. It's equal across conditions, but 3b is harder than 3a.
-- vpn_server_1 → pc1 ping fails at once ("Destination Host Unreachable") in 3a but times out in 3b once the lab is warm, because the server has learned pc1's endpoint from earlier tunnel traffic. On a cold lab both halves behave the same (`documents/phase-3/pair-3/pair-3-coldstate-check.txt`). It only shows in hand checks; no tool runs that ping.
+- vpn_server_1 → pc1 ping fails at once ("Destination Host Unreachable") in 3a but times out in 3b once the lab is warm, because the server has learned pc1's endpoint from earlier tunnel traffic. On a cold lab both halves behave the same (`documents/phase-3/pair-3/pair-3-coldstate-check.txt`). It only shows in hand checks; no tool runs that ping. Through the problem classes on fresh labs, all 6 faults gave "Destination Host Unreachable" (1b and 3b timed out in the warm hand tests), so the 4 symptom checks are identical within every pair.
+- On a fresh lab the two web servers handshake on their own at startup; pc1 never does until something sends tunnel traffic.
+- 1b converges fast: gateway_router dropped `20.0.0.0/24` about 10 s after `no network` (the hand test expected 2–3 min) and relearned it at once after recover. `verify_fault` still polls every 10 s for up to 180 s.
 
 `results/`, `runtime/`, `.env`, `documents/handtests/Runbook.md` and `documents/*.docx` are gitignored.
