@@ -1,0 +1,1 @@
+{"is_anomaly": true, "faulty_devices": ["pc1", "gateway_router", "router1", "router2"], "root_cause_name": ["rip_missing_route_advertisement"]}
