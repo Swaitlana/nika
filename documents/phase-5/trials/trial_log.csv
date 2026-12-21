@@ -1,0 +1,11 @@
+start_time,end_time,model,condition,fault,session_id,status,error
+2026-12-19 14:27:16,2026-12-19 14:28:25,anthropic/claude-opus-5.5,fine,vpn_server_peer_removed,20261219-142725-7e7ad2,ok,""
+2026-12-19 14:28:25,2026-12-19 14:29:58,anthropic/claude-opus-5.5,coarse,vpn_server_peer_removed,20261219-142834-a034b0,ok,""
+2026-12-19 14:29:58,2026-12-19 14:30:52,openai/gpt-6.2-sol,fine,vpn_server_peer_removed,20261219-143007-dd548a,ok,""
+2026-12-19 14:30:52,2026-12-19 14:32:04,openai/gpt-6.2-sol,coarse,vpn_server_peer_removed,20261219-143101-2f597d,ok,""
+2026-12-19 14:32:04,2026-12-19 14:33:24,google/gemini-4-hydrogen,fine,vpn_server_peer_removed,20261219-143213-9a1c9b,ok,""
+2026-12-19 14:33:24,2026-12-19 14:34:59,google/gemini-4-hydrogen,coarse,vpn_server_peer_removed,20261219-143333-0f1a0f,ok,""
+2026-12-19 14:34:59,2026-12-19 14:36:29,deepseek/deepseek-v4.1-flash-1017,fine,vpn_server_peer_removed,20261219-143508-1c1a0a,ok,""
+2026-12-19 14:36:29,2026-12-19 14:38:05,deepseek/deepseek-v4.1-flash-1017,coarse,vpn_server_peer_removed,20261219-143637-5c5c00,ok,""
+2026-12-19 14:38:05,2026-12-19 14:39:09,meta/muse-ember,fine,vpn_server_peer_removed,20261219-143814-4ff3b7,ok,""
+2026-12-19 14:39:09,2026-12-19 14:40:28,meta/muse-ember,coarse,vpn_server_peer_removed,20261219-143918-37f99c,ok,""

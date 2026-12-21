@@ -1,0 +1,9 @@
+{
+    "is_anomaly": true,
+    "faulty_devices": [
+        "vpn_server_1"
+    ],
+    "root_cause_name": [
+        "vpn_peer_key_mismatch"
+    ]
+}
