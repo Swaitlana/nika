@@ -10,6 +10,8 @@ A fork of NIKA (Kathará/Docker benchmark for LLM network-troubleshooting agents
 
 Requires Kathará + Docker running, Python 3.12, `uv`. Keys go in `.env` at repo root; `src/nika/config.py` loads it explicitly because MCP servers run as subprocesses with an unrelated cwd.
 
+LLM calls go through **OpenRouter** with no code change: `.env` sets `OPENAI_API_KEY=<OpenRouter key>` and `OPENAI_API_BASE=https://openrouter.ai/api/v1`, and NIKA's `-b openai` backend (`ChatOpenAI` in `agent/llm/model_factory.py`) picks both up. Model ids are OpenRouter names (e.g. `openai/gpt-5-mini`) and are recorded as `model` in `run.json`. Never print or commit the key.
+
 ```shell
 uv sync && source .venv/bin/activate
 
@@ -29,9 +31,9 @@ nika env run rip_small_internet_vpn -t s              # prints session_id=...
 nika exec <host> <cmd...>                             # hand-inject / inspect (see documents/handtests/*/pair-*-process.txt)
 nika failure inject <root_cause_name>                 # runs inject_fault + verify_fault; aborts the run if verify fails
 uv run python documents/phase-2/custom_fault_classes_results/recover_fault.py <root_cause_name> [--session-id <id>]   # no `nika failure recover` exists
-TOOL_GRANULARITY=coarse nika agent run -a react -b openai -m gpt-5-mini -n 20
+TOOL_GRANULARITY=coarse nika agent run -a react -b openai -m openai/gpt-5-mini -n 60
 nika session close -y
-nika eval metrics && nika eval judge -b openai -m gpt-5-mini && nika eval publish
+nika eval metrics && nika eval judge -b openai -m openai/gpt-5-mini && nika eval publish
 nika eval summary                                     # CSV incl. tool_granularity column
 uv run python documents/phase-3.v2/capture_tools.py <label> <out_dir>   # fairness capture; needs exactly one running session
 ```
@@ -54,7 +56,22 @@ uv run python documents/phase-3.v2/capture_tools.py <label> <out_dir>   # fairne
 
 ## The study: FINE vs COARSE
 
-**Testbed:** `rip_small_internet_vpn`. Overlay = WireGuard tunnel; underlay = RIP/FRR transport mesh. Model locked to **GPT-5-mini**.
+**Testbed:** `rip_small_internet_vpn`. Overlay = WireGuard tunnel; underlay = RIP/FRR transport mesh.
+
+**Models** (all via OpenRouter, default reasoning, no reasoning option set; ids and prices retrieved 2026-12-19 in `documents/phase-5/models.json`):
+
+| Role | OpenRouter id | $/M in / out |
+|---|---|---|
+| Agent | `anthropic/claude-opus-5.5` | 4 / 20 |
+| Agent | `openai/gpt-6.2-sol` | 2 / 10 |
+| Agent | `google/gemini-4-hydrogen` | 1.5 / 7.5 |
+| Agent | `deepseek/deepseek-v4.1-flash-1017` | 0.1 / 0.4 |
+| Agent | `meta/muse-ember` | 0.1 / 0.5 |
+| Judge (all runs) | `openai/gpt-5-mini` | 0.25 / 2 |
+
+The Phase 4 pilot used `openai/gpt-5-mini` as both agent and judge. The judge stays `openai/gpt-5-mini` for every agent model so judge scores are comparable. Before adding a model, check its id exists (`GET https://openrouter.ai/api/v1/models`) and smoke-test tool calling and `usage_metadata` (see `documents/phase-5/run_trials.sh`). NIKA counts no judge tokens, so judge cost is only an estimate.
+
+`-n 60` is passed to LangGraph as `recursion_limit`, which counts model and tool super-steps, so the effective cap is about 30 agent LLM steps. A run that hits it logs a "max recursion limit" error event, not `steps >= 60`.
 
 **Tool switch:** `TOOL_GRANULARITY=fine|coarse` (default fine; any other value raises). Values are recorded into `run.json`, then `EvalResult.tool_granularity` (`evaluator/result_log.py`), then the summary CSV.
 - **FINE** = `kathara_base_mcp_server` + `kathara_frr_mcp_server` (frr loads because the scenario name contains "rip"). Exactly **9 tools**: `get_reachability`, `get_tunnel_status` (new), `get_host_net_config`, `netstat`, `ip_addr_statistics`, `curl_web_test`, `frr_show_ip_route`, `frr_show_running_config`, `frr_exec`. Inputs are locked to what COARSE covers: `netstat` always runs `-tuln`; `curl_web_test` accepts only client hosts plus `http://<web wg0 IP>:80` and always curls 3 times; `get_host_net_config`/`get_tunnel_status` accept only the 5 end hosts; `frr_exec` only accepts `_FRR_EXEC_WHITELIST`. Anything else returns `[REJECTED] ...`.
@@ -110,8 +127,8 @@ Pair 6 is weaker: pc1's wg config shows a different endpoint in each half (and a
   - Per half: `<half>-baseline.txt` (same checks as the v1 baseline, pings included), then the inject from `documents/handtests/pair-*/` with `<half>-fault-injection.txt` (immediate checks, about a 2 min wait or 2.5 min for 1b, post-wait checks), then `tools-<half>.txt`, then the restore and heal proof in `<half>-restore.txt`. 3a also gets `3a-fakekey.txt` (new key each run). The post-inject checks are the same commands as v1 (`documents/phase-3/pair-*/<half>-fault-injection.txt`), except: 3a adds one `wg show` on vpn_server_1 after the wait, and 3b's "forced ping" between the two handshake checks is pc1 → 172.16.1.1 (`-c 3`) instead of v1's pc1 → 172.16.1.21 and vpn_server_1 → pc1 (`-c 4`).
   - Files start with `## Phase 3 v2 — Pair <half> (…) — <Step>` and `## Session: <id>`, then each `(nika) uv run nika exec --session-id <id> …` command followed by its output, matching `documents/phase-3/`.
   - The user approves every inject and restore command before it runs.
-- Phase 4 is the pilot: 1 pair × 2 conditions × 2 repeats. Patch the LLM judge bug first: `llm_judge.py` sets `self.prompt = self.prompt.format(...)`, which overwrites its template after the first call.
-- Phase 5 is the full run: 3 pairs × 2 cases × 2 conditions × 10 repeats = 120 runs. No changes mid-run; if a bug turns up, fix it and restart from zero.
+- **Phase 4 (pilot) is done (2026-12-19):** pair 1 × 2 conditions × 2 repeats = 8 runs, `openai/gpt-5-mini`, all plumbing checks passed (`documents/phase-4/pilot/pilot_report.md`). The LLM judge bug (`llm_judge.py` sets `self.prompt = self.prompt.format(...)`, overwriting its template after the first call) was left unpatched: NIKA creates a new `LLMJudge` per session and calls it once, so it never triggers in these flows. Patch it before reusing one judge instance across sessions.
+- **Phase 5 (full run) is done (2026-12-20):** 3 pairs × 2 halves × 2 conditions × 5 models × 5 repeats = **300 runs**, all `ok`, at code `65bc357` (`run_phase5.sh` refuses to start if `src/` differs). It replaced the original single-model plan of 120 runs. Results, report and per-session files are in `documents/phase-5/` (`phase5_report.md`, descriptive only). Stage A trials (`documents/phase-5/trials/`) are not part of the results. No code changes mid-run; if a bug turns up, fix it and restart all runs from zero.
 - Phases 6 and 7 are analysis and write-up.
 
 **Known quirks** (record them, don't "fix" them silently):
