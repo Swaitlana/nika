@@ -1,0 +1,56 @@
+You are provided with the following network description and its current state:
+Network Description: A small RIP-based mini Internet with internal routers, external zones, and a VPN overlay. Internal FRR routers form a full mesh and connect to a gateway router, with internal hosts on 10.0.X.0/24 LANs (router as default gateway). The gateway connects to several external FRR routers, each fronting a bridged server LAN in 20.0.X.0/24 that hosts Apache web servers. One of them serves a WireGuard VPN server and the web servers (1_1 and 1_2) are accessible only via the VPN. All inter-router links use /31s from 192.168.0.0/16, and RIP runs on every router for both infrastructure and LAN prefixes. One internal pc (pc1) is preconfigured as a WireGuard VPN client, establishing an encrypted tunnel to the external VPN server and allowing secure access to the external web services.
+PCs: pc1, pc2
+Web Servers: web_server_1_1, web_server_1_2
+Vpn Servers: vpn_server_1
+Routers (FRRRouting): external_router_1, gateway_router, router1, router2
+Topology: (gateway_router:eth2, external_router_1:eth0), (external_router_1:eth1, vpn_server_1:eth0), (external_router_1:eth2, web_server_1_1:eth0), (external_router_1:eth3, web_server_1_2:eth0), (router1:eth1, gateway_router:eth0), (router1:eth2, pc1:eth0), (router1:eth0, router2:eth0), (router2:eth1, gateway_router:eth1), (router2:eth2, pc2:eth0)
+
+Network diagram (intended addressing plan, healthy design):
+Interfaces (node  interface  IP/prefix):
+external_router_1  br0  20.0.0.1/24
+external_router_1  eth0  192.168.0.6/31
+external_router_1  eth1  — (bridge member of br0)
+external_router_1  eth2  — (bridge member of br0)
+external_router_1  eth3  — (bridge member of br0)
+gateway_router  eth0  192.168.0.3/31
+gateway_router  eth1  192.168.0.5/31
+gateway_router  eth2  192.168.0.7/31
+pc1  eth0  10.0.0.2/24
+pc1  wg0  172.16.1.11/24
+pc2  eth0  10.0.1.2/24
+router1  eth0  192.168.0.0/31
+router1  eth1  192.168.0.2/31
+router1  eth2  10.0.0.1/24
+router2  eth0  192.168.0.1/31
+router2  eth1  192.168.0.4/31
+router2  eth2  10.0.1.1/24
+vpn_server_1  eth0  20.0.0.2/24
+vpn_server_1  wg0  172.16.1.1/24
+web_server_1_1  eth0  20.0.0.3/24
+web_server_1_1  wg0  172.16.1.21/24
+web_server_1_2  eth0  20.0.0.4/24
+web_server_1_2  wg0  172.16.1.22/24
+Gateways (node  gateway):
+pc1  10.0.0.1
+pc2  10.0.1.1
+vpn_server_1  20.0.0.1
+web_server_1_1  20.0.0.1
+web_server_1_2  20.0.0.1
+WireGuard (healthy design):
+vpn_server_1 public endpoint  20.0.0.2:51820
+tunnel subnet  172.16.1.0/24
+vpn_server_1 wg0  172.16.1.1/24
+vpn_server_1 peer pc1 tunnel IP  172.16.1.11/32
+vpn_server_1 peer web_server_1_1 tunnel IP  172.16.1.21/32
+vpn_server_1 peer web_server_1_2 tunnel IP  172.16.1.22/32
+pc1 server endpoint  20.0.0.2:51820
+web_server_1_1 server endpoint  20.0.0.2:51820
+web_server_1_2 server endpoint  20.0.0.2:51820
+
+Your goal is to analyze the network condition and, if needed, use the available tools.
+You need to generate a troubeshooting diagnosis report.
+The report should reflect your assessment of the network's health, indicate any abnormal behavior you identify, and describe relevant findings based on your analysis.
+
+Focus on producing an informative and coherent diagnostic report derived from the network state.
+Do not need to propose any solutions or remediation steps at this stage.

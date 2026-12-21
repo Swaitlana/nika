@@ -52,6 +52,15 @@ redistribute static
 log file /var/log/frr/frr.log
 """
 
+WG_TUNNEL_SUBNET = "172.16.1.0/24"
+WG_SERVER_TUNNEL_IP = "172.16.1.1/24"
+WG_SERVER_PORT = 51820
+WG_PEER_TUNNEL_IPS = {
+    "pc1": "172.16.1.11",
+    "web_server_1_1": "172.16.1.21",
+    "web_server_1_2": "172.16.1.22",
+}
+
 
 class RIPSmallInternetVPN(NetworkEnvBase):
     LAB_NAME = "rip_small_internet_vpn"
@@ -64,6 +73,15 @@ class RIPSmallInternetVPN(NetworkEnvBase):
         self.lab = Lab(self.LAB_NAME)
         self.name = self.LAB_NAME
         self.instance = Kathara.get_instance()
+        self._planned_interfaces: list[tuple[str, str, str]] = []
+        self._planned_gateways: list[tuple[str, str]] = []
+
+        def record_interface(node: str, interface: str, address: str) -> None:
+            self._planned_interfaces.append((node, interface, address))
+
+        def record_gateway(node: str, gateway: str) -> None:
+            self._planned_gateways.append((node, gateway))
+
         match topo_size:
             case "s":
                 self.internal_router_num, self.host_num, self.ext_router_num, self.ext_server_num = 2, 2, 1, 2
@@ -168,6 +186,8 @@ class RIPSmallInternetVPN(NetworkEnvBase):
 
                 subnet = infra_pool.pop(0)
                 a_ip, b_ip = assign_p2p_ips(subnet)
+                record_interface(r_a.machine.name, f"eth{r_a.eth_index}", a_ip)
+                record_interface(r_b.machine.name, f"eth{r_b.eth_index}", b_ip)
                 r_a.cmd_list.append(f"ip addr add {a_ip} dev eth{r_a.eth_index}")
                 r_a.eth_index += 1
                 r_b.cmd_list.append(f"ip addr add {b_ip} dev eth{r_b.eth_index}")
@@ -183,6 +203,8 @@ class RIPSmallInternetVPN(NetworkEnvBase):
 
             subnet = infra_pool.pop(0)
             a_ip, b_ip = assign_p2p_ips(subnet)
+            record_interface(r_internal.machine.name, f"eth{r_internal.eth_index}", a_ip)
+            record_interface(r_gateway.machine.name, f"eth{r_gateway.eth_index}", b_ip)
             r_internal.cmd_list.append(f"ip addr add {a_ip} dev eth{r_internal.eth_index}")
             r_internal.eth_index += 1
             r_gateway.cmd_list.append(f"ip addr add {b_ip} dev eth{r_gateway.eth_index}")
@@ -202,6 +224,9 @@ class RIPSmallInternetVPN(NetworkEnvBase):
             subnet = IPv4Network(f"10.0.{i}.0/24")
             router_ip = str(IPv4Interface(f"{subnet.network_address + 1}/24"))
             pc_ip = str(IPv4Interface(f"{subnet.network_address + 2}/24"))
+            record_interface(router_meta.machine.name, f"eth{router_meta.eth_index}", router_ip)
+            record_interface(host_meta.machine.name, f"eth{host_meta.eth_index}", pc_ip)
+            record_gateway(host_meta.machine.name, router_ip.split("/")[0])
             router_meta.cmd_list.append(f"ip addr add {router_ip} dev eth{router_meta.eth_index}")
             router_meta.eth_index += 1
             router_meta.host_network = subnet
@@ -218,6 +243,8 @@ class RIPSmallInternetVPN(NetworkEnvBase):
 
             subnet = infra_pool.pop(0)
             a_ip, b_ip = assign_p2p_ips(subnet)
+            record_interface(ext_router.machine.name, f"eth{ext_router.eth_index}", a_ip)
+            record_interface(gateway_router_meta.machine.name, f"eth{gateway_router_meta.eth_index}", b_ip)
             ext_router.cmd_list.append(f"ip addr add {a_ip} dev eth{ext_router.eth_index}")
             ext_router.eth_index += 1
             gateway_router_meta.cmd_list.append(f"ip addr add {b_ip} dev eth{gateway_router_meta.eth_index}")
@@ -233,6 +260,7 @@ class RIPSmallInternetVPN(NetworkEnvBase):
             ext_router.host_network = zone_network
             zone_ip_base = zone_network.hosts()
             ext_router_ip = str(IPv4Interface(f"{next(zone_ip_base)}/24"))
+            record_interface(ext_router.machine.name, "br0", ext_router_ip)
             ext_router.cmd_list.append(f"ip addr add {ext_router_ip} dev br0")
 
             # connect vpn servers to the first external router to get the 20.0.0.2/24 address
@@ -243,9 +271,14 @@ class RIPSmallInternetVPN(NetworkEnvBase):
                 self.lab.connect_machine_to_link(
                     ext_router.machine.name, f"{ext_router.machine.name}_{vpn_server_meta.machine.name}"
                 )
+                record_interface(
+                    ext_router.machine.name, f"eth{ext_router.eth_index}", "— (bridge member of br0)"
+                )
                 ext_router.cmd_list.append(f"brctl addif br0 eth{ext_router.eth_index}")
                 ext_router.eth_index += 1
                 vpn_server_ip = str(IPv4Interface(f"{next(zone_ip_base)}/24"))
+                record_interface(vpn_server_meta.machine.name, f"eth{vpn_server_meta.eth_index}", vpn_server_ip)
+                record_gateway(vpn_server_meta.machine.name, ext_router_ip.split("/")[0])
                 vpn_server_meta.cmd_list.append(f"ip addr add {vpn_server_ip} dev eth{vpn_server_meta.eth_index}")
                 vpn_server_meta.cmd_list.append(f"ip route add default via {ext_router_ip.split('/')[0]}")
                 vpn_server_meta.eth_index += 1
@@ -259,9 +292,14 @@ class RIPSmallInternetVPN(NetworkEnvBase):
                 self.lab.connect_machine_to_link(
                     ext_router.machine.name, f"{ext_router.machine.name}_{server_meta.machine.name}"
                 )
+                record_interface(
+                    ext_router.machine.name, f"eth{ext_router.eth_index}", "— (bridge member of br0)"
+                )
                 ext_router.cmd_list.append(f"brctl addif br0 eth{ext_router.eth_index}")
                 ext_router.eth_index += 1
                 server_ip = str(IPv4Interface(f"{next(zone_ip_base)}/24"))
+                record_interface(server_meta.machine.name, f"eth{server_meta.eth_index}", server_ip)
+                record_gateway(server_meta.machine.name, ext_router_ip.split("/")[0])
                 server_meta.cmd_list.append(f"ip addr add {server_ip} dev eth{server_meta.eth_index}")
                 server_meta.cmd_list.append(f"ip route add default via {ext_router_ip.split('/')[0]}")
                 server_meta.eth_index += 1
@@ -341,7 +379,51 @@ class RIPSmallInternetVPN(NetworkEnvBase):
             "One internal pc (pc1) is preconfigured as a WireGuard VPN client, "
             "establishing an encrypted tunnel to the external VPN server and allowing secure access to the external web services."
         )
+        vpn_server_public_ip = next(
+            address.split("/")[0]
+            for node, interface, address in self._planned_interfaces
+            if node == "vpn_server_1" and interface == "eth0"
+        )
+        record_interface("vpn_server_1", "wg0", WG_SERVER_TUNNEL_IP)
+        for peer, tunnel_ip in WG_PEER_TUNNEL_IPS.items():
+            record_interface(peer, "wg0", f"{tunnel_ip}/24")
+        self.addressing_plan = self._format_addressing_plan(vpn_server_public_ip)
         self.load_machines()
+
+    def _format_addressing_plan(self, vpn_server_public_ip: str) -> str:
+        lines = [
+            "Network diagram (intended addressing plan, healthy design):",
+            "Interfaces (node  interface  IP/prefix):",
+        ]
+        lines.extend(
+            f"{node}  {interface}  {address}"
+            for node, interface, address in sorted(self._planned_interfaces)
+        )
+        lines.append("Gateways (node  gateway):")
+        lines.extend(
+            f"{node}  {gateway}"
+            for node, gateway in sorted(self._planned_gateways)
+        )
+        lines.extend(
+            [
+                "WireGuard (healthy design):",
+                f"vpn_server_1 public endpoint  {vpn_server_public_ip}:{WG_SERVER_PORT}",
+                f"tunnel subnet  {WG_TUNNEL_SUBNET}",
+                f"vpn_server_1 wg0  {WG_SERVER_TUNNEL_IP}",
+            ]
+        )
+        lines.extend(
+            f"vpn_server_1 peer {peer} tunnel IP  {tunnel_ip}/32"
+            for peer, tunnel_ip in sorted(WG_PEER_TUNNEL_IPS.items())
+        )
+        lines.extend(
+            f"{peer} server endpoint  {vpn_server_public_ip}:{WG_SERVER_PORT}"
+            for peer in sorted(WG_PEER_TUNNEL_IPS)
+        )
+        return "\n".join(lines)
+
+    def get_info(self):
+        return f"{super().get_info()}\n\n{self.addressing_plan}"
 
 
 if __name__ == "__main__":

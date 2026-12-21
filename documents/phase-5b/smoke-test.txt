@@ -1,0 +1,25 @@
+Phase 5b smoke test (2026-12-21). Not part of the results; do not count these runs.
+Purpose: check that the network diagram reaches the agent. Pass/fail is recorded but not used.
+
+Fault:   vpn_server_public_ip_changed (6b)
+Model:   deepseek/deepseek-v4.1-flash-1017
+Settings (same as Phase 5): nika benchmark run rip_small_internet_vpn --problem vpn_server_public_ip_changed -t s
+         -a react -b openai -m deepseek/deepseek-v4.1-flash-1017 -n 60
+         --judge --judge-backend openai --judge-model openai/gpt-5-mini
+Code:    src/ = HEAD 94fc35e + uncommitted lab.py change (network diagram), as reviewed at the checkpoint.
+
+condition  session_id               rca_f1  result  steps  in_tokens  out_tokens  judge_overall  submitted root cause / device
+fine       20261221-115228-31b3a4   1.0     pass    9      180960     21617       5              vpn_server_public_ip_changed / vpn_server_1
+coarse     20261221-115454-aef6e2   1.0     pass    2      42421      6903        5              vpn_server_public_ip_changed / vpn_server_1
+
+Diagram check (first record of each run's results/<id>/messages.jsonl, event llm_start):
+- Both contain "Network diagram (intended addressing plan, healthy design):".
+- messages.jsonl stores each message as a Python repr (content="..."), so newlines appear as the two characters \n.
+  Phase 5 logs are stored the same way. After turning \n back into newlines, the diagram section in both runs is
+  byte-identical to the section in diagram-check/plan.txt:
+    plan.txt   sha256 fe45c83004e69baa2922165bc69c9c1fa626559ffcf9b95ee9038b748dfcdb3d
+    fine       sha256 fe45c83004e69baa2922165bc69c9c1fa626559ffcf9b95ee9038b748dfcdb3d
+    coarse     sha256 fe45c83004e69baa2922165bc69c9c1fa626559ffcf9b95ee9038b748dfcdb3d
+
+Both runs exited 0 with benchmark_done; no "max recursion" event; both labs closed afterwards (nika env ps: no running env instances).
+Full traces stay in results/<id>/ on the Mac (not committed). Console logs: documents/phase-5b/console/smoke-*.log (not committed).

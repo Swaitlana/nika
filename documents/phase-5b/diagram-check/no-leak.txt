@@ -1,0 +1,5 @@
+Case-insensitive search of plan.txt for all six study fault names and the patterns: fault, wrong, changed, blocked, missing, key, private.
+
+No study fault-name hits. No hits for wrong, changed, blocked, missing, key, or private.
+
+One harmless substring hit: "fault" matches the letters in "default" on the original Network Description line ("router as default gateway"). There are no such hits in the added network-diagram section; its gateway heading is simply "Gateways".

@@ -1,0 +1,56 @@
+Healthy validation lab: 20261221-113510-b0948d (closed after collection)
+Commands collected on every node: ip -4 -o addr; ip route.
+Commands collected on WireGuard nodes: wg show.
+
+MATCH — external_router_1 br0 20.0.0.1/24.
+MATCH — external_router_1 eth0 192.168.0.6/31.
+MATCH — external_router_1 eth1 has no IPv4 address, as expected for a br0 bridge member.
+MATCH — external_router_1 eth2 has no IPv4 address, as expected for a br0 bridge member.
+MATCH — external_router_1 eth3 has no IPv4 address, as expected for a br0 bridge member.
+MATCH — gateway_router eth0 192.168.0.3/31.
+MATCH — gateway_router eth1 192.168.0.5/31.
+MATCH — gateway_router eth2 192.168.0.7/31.
+MATCH — pc1 eth0 10.0.0.2/24.
+MATCH — pc1 wg0 172.16.1.11/24.
+MATCH — pc2 eth0 10.0.1.2/24.
+MATCH — router1 eth0 192.168.0.0/31.
+MATCH — router1 eth1 192.168.0.2/31.
+MATCH — router1 eth2 10.0.0.1/24.
+MATCH — router2 eth0 192.168.0.1/31.
+MATCH — router2 eth1 192.168.0.4/31.
+MATCH — router2 eth2 10.0.1.1/24.
+MATCH — vpn_server_1 eth0 20.0.0.2/24.
+MATCH — vpn_server_1 wg0 172.16.1.1/24.
+MATCH — web_server_1_1 eth0 20.0.0.3/24.
+MATCH — web_server_1_1 wg0 172.16.1.21/24.
+MATCH — web_server_1_2 eth0 20.0.0.4/24.
+MATCH — web_server_1_2 wg0 172.16.1.22/24.
+
+MATCH — pc1 gateway: default route via 10.0.0.1 dev eth0.
+MATCH — pc2 gateway: default route via 10.0.1.1 dev eth0.
+MATCH — vpn_server_1 gateway: default route via 20.0.0.1 dev eth0.
+MATCH — web_server_1_1 gateway: default route via 20.0.0.1 dev eth0.
+MATCH — web_server_1_2 gateway: default route via 20.0.0.1 dev eth0.
+MATCH — pc1 ip route also has connected 10.0.0.0/24 and 172.16.1.0/24 routes.
+MATCH — pc2 ip route also has connected 10.0.1.0/24 route.
+MATCH — vpn_server_1 ip route also has connected 20.0.0.0/24 and 172.16.1.0/24 routes.
+MATCH — web_server_1_1 ip route also has connected 20.0.0.0/24 and 172.16.1.0/24 routes.
+MATCH — web_server_1_2 ip route also has connected 20.0.0.0/24 and 172.16.1.0/24 routes.
+MATCH — router1 has connected 10.0.0.0/24, 192.168.0.0/31, 192.168.0.2/31 and RIP routes for 10.0.1.0/24, 20.0.0.0/24, 192.168.0.4/31, 192.168.0.6/31; no default route expected.
+MATCH — router2 has connected 10.0.1.0/24, 192.168.0.0/31, 192.168.0.4/31 and RIP routes for 10.0.0.0/24, 20.0.0.0/24, 192.168.0.2/31, 192.168.0.6/31; no default route expected.
+MATCH — gateway_router has connected 192.168.0.2/31, 192.168.0.4/31, 192.168.0.6/31 and RIP routes for 10.0.0.0/24, 10.0.1.0/24, 20.0.0.0/24, 192.168.0.0/31; no default route expected.
+MATCH — external_router_1 has connected 20.0.0.0/24 and 192.168.0.6/31 and RIP routes for both internal LANs and the remaining infrastructure /31 links; no default route expected.
+
+MATCH — vpn_server_1 WireGuard listen port is 51820; public interface address is 20.0.0.2/24, so the intended public endpoint is 20.0.0.2:51820.
+MATCH — WireGuard tunnel subnet is 172.16.1.0/24, present as the connected wg0 subnet on all four WireGuard nodes.
+MATCH — vpn_server_1 peer pc1 AllowedIPs/tunnel IP is 172.16.1.11/32.
+MATCH — vpn_server_1 peer web_server_1_1 AllowedIPs/tunnel IP is 172.16.1.21/32.
+MATCH — vpn_server_1 peer web_server_1_2 AllowedIPs/tunnel IP is 172.16.1.22/32.
+MATCH — pc1's configured server endpoint is 20.0.0.2:51820.
+MATCH — web_server_1_1's configured server endpoint is 20.0.0.2:51820.
+MATCH — web_server_1_2's configured server endpoint is 20.0.0.2:51820.
+
+INFO — vpn_server_1 reports learned peer endpoints for web_server_1_1 and web_server_1_2 as 20.0.0.3:53379 and 20.0.0.4:37947. These are the clients' observed underlay source addresses and ephemeral UDP ports learned from their handshakes, not the configured server endpoint those clients use; therefore they are expected to differ from the plan.
+INFO — vpn_server_1 has no learned endpoint for pc1 in this fresh lab because pc1 has not handshaken. pc1's own wg show confirms the configured endpoint 20.0.0.2:51820.
+
+Summary: 45 MATCH; 0 MISMATCH. No planned IP, prefix, gateway, public endpoint, tunnel subnet, or peer tunnel IP differed from the live observations. All dynamic RIP routes had converged before collection.

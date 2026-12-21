@@ -1,0 +1,16 @@
+Task-description generation: nika.orchestrator.problems.prob_pool.get_problem_instance([fault], TaskLevel.DETECTION, "rip_small_internet_vpn", topo_size="s").get_task_description(). This is the first task level constructed by the injection workflow, whose description is saved for the agent. TOOL_GRANULARITY was set to each listed condition before constructing the problem. SHA-256 is over UTF-8 task-description text.
+
+All descriptions are byte-identical (one unique SHA-256 across the twelve descriptions).
+
+fine    vpn_server_peer_removed             29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+fine    rip_missing_route_advertisement     29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+fine    vpn_peer_key_mismatch               29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+fine    vpn_port_blocked_in_transit         29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+fine    vpn_client_wrong_endpoint           29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+fine    vpn_server_public_ip_changed        29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+coarse  vpn_server_peer_removed             29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+coarse  rip_missing_route_advertisement     29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+coarse  vpn_peer_key_mismatch               29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+coarse  vpn_port_blocked_in_transit         29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+coarse  vpn_client_wrong_endpoint           29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
+coarse  vpn_server_public_ip_changed        29e81577c740ef43283e9269d26d2a1484aced2523942ac432e5c84b9ecab66b
