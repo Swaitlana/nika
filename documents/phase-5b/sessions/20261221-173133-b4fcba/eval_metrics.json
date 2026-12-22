@@ -1,0 +1,16 @@
+{
+  "detection_score": 1.0,
+  "localization_accuracy": 1.0,
+  "localization_precision": 1.0,
+  "localization_recall": 1.0,
+  "localization_f1": 1.0,
+  "rca_accuracy": 1.0,
+  "rca_precision": 1.0,
+  "rca_recall": 1.0,
+  "rca_f1": 1.0,
+  "in_tokens": 136913,
+  "out_tokens": 8315,
+  "steps": 8,
+  "tool_calls": 37,
+  "tool_errors": 0
+}
